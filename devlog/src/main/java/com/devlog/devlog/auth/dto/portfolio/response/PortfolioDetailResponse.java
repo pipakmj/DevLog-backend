@@ -1,5 +1,7 @@
 package com.devlog.devlog.auth.dto.portfolio.response;
 
+import com.devlog.devlog.auth.entity.PortfolioTemplate;
+
 import com.devlog.devlog.auth.dto.portfolio.FeatureDTO;
 import com.devlog.devlog.auth.dto.portfolio.PortfolioImageDTO;
 import com.devlog.devlog.auth.dto.portfolio.TroubleshootDTO;
@@ -21,6 +23,7 @@ public class PortfolioDetailResponse {
     private String projectName;
     private String portfolioTitle;
     private List<String> githubUrls;
+    private PortfolioTemplate templateId;
     private String overview;
     private String roles;
     private String projectPeriod;

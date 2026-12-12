@@ -26,7 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = PortfolioController.class)
 @Import(SecurityConfig.class)
 @org.springframework.test.context.ActiveProfiles("test")
-@DisplayName("PortfolioController AI 피드백 롤백 테스트")
+@DisplayName("PortfolioController 요청 검증과 AI 피드백 롤백")
 public class PortfolioControllerTest {
     @MockitoBean
     private com.devlog.devlog.auth.service.PortfolioViews views;
@@ -41,6 +41,18 @@ public class PortfolioControllerTest {
 
     @MockitoBean
     private LoginSessions loginSessions;
+
+    @Test
+    @WithMockUser
+    void rejectsUnknownTemplateNamesAndNumericOrdinals() throws Exception {
+        for (String value : java.util.List.of("\"UNKNOWN\"", "1", "\"1\"")) {
+            mockMvc.perform(post("/api/portfolios/preview").with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"projectId\":1,\"templateId\":" + value + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        verifyNoInteractions(portfolioService);
+    }
 
     @Test
     @WithMockUser(username = "user@test.com")

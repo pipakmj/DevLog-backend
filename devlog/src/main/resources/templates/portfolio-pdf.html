@@ -7,11 +7,11 @@
 @page {
     size: A4;
     margin: 18mm 18mm 20mm;
-    @top-left { content: "DEVLOG     /     ENGINEERING PORTFOLIO"; color: #466083; font: bold 8pt Helvetica; }
+    @top-left { content: "DEVLOG     /     PROJECT PORTFOLIO"; color: #466083; font: bold 8pt Helvetica; }
     @bottom-left { content: "DEVLOG"; font: bold 8pt Helvetica; color: #466083; }
     @bottom-right { content: counter(page) "   /   " counter(pages); color: #303f5b; font: 9pt Helvetica; }
 }
-body { margin: 0; font: 10pt/1.65 'Noto Sans KR', sans-serif; color: #25364d; word-wrap: break-word; orphans: 2; widows: 2; }
+body { margin: 0; font: 600 10.5pt/1.65 'Noto Sans KR', sans-serif; color: #354660; word-wrap: break-word; orphans: 2; widows: 2; }
 h1, h2, h3, p { margin: 0; }
 .banner { background: #142b47; color: #fff; border-left: 5pt solid #18bfa9; padding: 15pt 17pt 16pt; }
 .banner p { color: #9fefe2; font: bold 8pt Helvetica; letter-spacing: 1pt; }
@@ -32,13 +32,40 @@ h3 { font-size: 10.5pt; color: #122d50; margin-bottom: 2pt; page-break-after: av
 .fix .solution { margin-top: 4pt; color: #056f67; }
 .figure { page-break-inside: avoid; text-align: center; margin: 12pt 0; }
 .figure img { max-width: 170mm; max-height: 155mm; }
-.figure p { color: #506783; font-size: 9pt; }
+.figure p { color: #506783; font-size: 9.5pt; }
 .figure h2 { text-align: left; }
+/* Career: a print-friendly header and a prominent outcome summary. */
+.CAREER .banner { background: #fff; color: #382034; border: 0; border-top: 3pt solid #80384d; padding: 12pt 0 10pt; }
+.CAREER .banner p { color: #80384d; }
+.CAREER h1 { font-size: 23pt; }
+.CAREER .info { background: #fff; border-top: 1pt solid #e6d9d9; border-bottom: 1pt solid #e6d9d9; }
+.CAREER td { padding: 7pt 7pt 8pt 0; }
+.CAREER .label, .CAREER .key, .CAREER a, .CAREER .fix .solution { color: #7c384b; }
+.CAREER h2 { color: #80384d; border: 0; padding: 0; margin: 12pt 0 4pt; font-size: 12pt; }
+.CAREER .metrics { margin-top: 12pt; background: #fbf1ed; padding: 10pt 13pt; border-left: 3pt solid #bc775a; }
+.CAREER .metrics h2 { margin: 0 0 4pt; }
+.CAREER .metrics p { font-size: 11pt; color: #543a45; }
+.CAREER .card { border-color: #ddb7a7; padding: 1pt 0 2pt 10pt; }
+.CAREER .fix { background: #faf7f6; padding: 8pt 10pt; }
+.CAREER .tools { border-top: 1pt solid #e6d9d9; padding-top: 9pt; margin-top: 12pt; }
+/* Technical: put the stack and the system design before implementation details. */
+.TECHNICAL .banner { background: #092f34; border: 0; border-top: 3pt solid #1eb391; padding: 12pt 14pt; }
+.TECHNICAL .banner p { color: #93f5d7; font-family: Courier; font-size: 9pt; }
+.TECHNICAL .info { background: #e8f2ef; }
+.TECHNICAL .label, .TECHNICAL .key, .TECHNICAL a { color: #006957; }
+.TECHNICAL .tools { margin-top: 9pt; line-height: 2; }
+.package { display: inline-block; padding: 2pt 6pt; margin: 2pt 3pt 0 0; background: #e2f5f0; color: #07453c;
+    border: .5pt solid #addace; line-height: 1.4; font-size: 9pt; }
+.TECHNICAL h2 { border: 0; color: #0b4442; border-left: 3pt solid #119278; padding: 0 0 0 7pt; line-height: 1.25; margin: 15pt 0 7pt; }
+.TECHNICAL .card { border: 0; padding: 0 0 2pt; }
+.TECHNICAL .fix { border: 1pt solid #cce2df; background: #f1f8f7; padding: 9pt 11pt; }
+.TECHNICAL .fix .key { color: #0b4442; }
+.TECHNICAL .fix .solution { border-top: .5pt solid #cce2df; padding-top: 5pt; }
 </style>
 </head>
-<body>
+<body th:class="${templateId}">
 <div class="banner">
-    <p th:text="'PROJECT    /    ' + ${generatedAt}">PROJECT</p>
+    <p><span th:switch="${templateId}"><span th:case="'CAREER'">PROJECT EXPERIENCE</span><span th:case="'TECHNICAL'">ENGINEERING NOTES</span><span th:case="*">PROJECT</span></span> &#160; / &#160; <span th:text="${generatedAt}"></span></p>
     <h1 th:text="${projectName}"></h1>
 </div>
 <table class="info" th:if="${!#strings.isEmpty(projectPeriod) or !#strings.isEmpty(teamSize) or !#strings.isEmpty(primaryRole)}">
@@ -48,50 +75,76 @@ h3 { font-size: 10.5pt; color: #122d50; margin-bottom: 2pt; page-break-after: av
         <td th:if="${!#strings.isEmpty(primaryRole)}"><p class="label">담당 역할</p><span th:text="${primaryRole}"></span></td>
     </tr>
 </table>
-<div class="line" th:if="${!#lists.isEmpty(techStacks)}"><span class="key">기술 스택</span><span th:text="${#strings.listJoin(techStacks, '  ·  ')}"></span></div>
-<div class="line" th:if="${!#lists.isEmpty(githubUrls)}">
-    <div th:each="repo : ${githubUrls}"><span class="key">GitHub</span><a th:href="${repo}" th:text="${repo}"></a></div>
-</div>
-<div th:if="${!#strings.isEmpty(overview)}">
-    <h2>프로젝트 개요</h2>
-    <p class="copy" th:text="${overview}"></p>
-</div>
-<div th:if="${!#strings.isEmpty(roles)}">
-    <h2>담당 업무와 기여</h2>
-    <p class="copy" th:text="${roles}"></p>
-</div>
-<div th:if="${!#lists.isEmpty(features)}">
-    <h2>주요 기능</h2>
-    <div class="card" th:each="item : ${features}">
-        <h3 th:text="${item.title}"></h3>
-        <p class="copy" th:text="${item.description}"></p>
-    </div>
-</div>
-<div th:if="${!#lists.isEmpty(troubleshoots)}">
-    <h2>문제 해결</h2>
-    <div class="card fix" th:each="item : ${troubleshoots}">
-        <p class="copy"><span class="key">문제</span><span th:text="${item.issue}"></span></p>
-        <p class="copy solution"><span class="key">해결</span><span th:text="${item.resolution}"></span></p>
-    </div>
-</div>
-<div th:if="${!#strings.isEmpty(metrics)}">
-    <h2>성과와 지표</h2>
-    <p class="copy" th:text="${metrics}"></p>
-</div>
-<div class="figure" th:if="${architecture != null}">
-    <h2>시스템 아키텍처</h2>
-    <img th:src="${architecture.imageUrl}" alt="시스템 아키텍처" />
-    <p th:text="${architecture.description}"></p>
-</div>
-<div class="figure" th:if="${erd != null}">
-    <h2>데이터 모델</h2>
-    <img th:src="${erd.imageUrl}" alt="데이터 모델" />
-    <p th:text="${erd.description}"></p>
-</div>
-<div class="figure" th:each="ui, it : ${uiImages}">
-    <h2 th:text="'서비스 화면 ' + ${it.count}"></h2>
-    <img th:src="${ui.imageUrl}" alt="서비스 화면" />
-    <p th:text="${ui.description}"></p>
-</div>
+<th:block th:each="section : ${sections}" th:switch="${section}">
+    <th:block th:case="'stack'">
+        <div class="line tools" th:if="${!#lists.isEmpty(techStacks)}">
+            <span class="key">기술 스택</span>
+            <th:block th:if="${templateId == 'TECHNICAL'}">
+                <span class="package" th:each="tech : ${techStacks}" th:text="${tech}"></span>
+            </th:block>
+            <span th:unless="${templateId == 'TECHNICAL'}" th:text="${#strings.listJoin(techStacks, '  ·  ')}"></span>
+        </div>
+    </th:block>
+    <th:block th:case="'links'">
+        <div class="line links" th:if="${!#lists.isEmpty(githubUrls)}">
+            <div th:each="repo : ${githubUrls}"><span class="key">GitHub</span><a th:href="${repo}" th:text="${repo}"></a></div>
+        </div>
+    </th:block>
+    <th:block th:case="'overview'">
+        <div th:if="${!#strings.isEmpty(overview)}">
+            <h2>프로젝트 개요</h2>
+            <p class="copy" th:text="${overview}"></p>
+        </div>
+    </th:block>
+    <th:block th:case="'roles'">
+        <div class="roles" th:if="${!#strings.isEmpty(roles)}">
+            <h2>담당 업무와 기여</h2>
+            <p class="copy" th:text="${roles}"></p>
+        </div>
+    </th:block>
+    <th:block th:case="'features'">
+        <div th:if="${!#lists.isEmpty(features)}">
+            <h2>주요 기능</h2>
+            <div class="card" th:each="item : ${features}">
+                <h3 th:text="${item.title}"></h3>
+                <p class="copy" th:text="${item.description}"></p>
+            </div>
+        </div>
+    </th:block>
+    <th:block th:case="'issues'">
+        <div th:if="${!#lists.isEmpty(troubleshoots)}">
+            <h2>문제 해결</h2>
+            <div class="card fix" th:each="item : ${troubleshoots}">
+                <p class="copy"><span class="key">문제</span><span th:text="${item.issue}"></span></p>
+                <p class="copy solution"><span class="key">해결</span><span th:text="${item.resolution}"></span></p>
+            </div>
+        </div>
+    </th:block>
+    <th:block th:case="'metrics'">
+        <div class="metrics" th:if="${!#strings.isEmpty(metrics)}">
+            <h2>성과와 지표</h2>
+            <p class="copy" th:text="${metrics}"></p>
+        </div>
+    </th:block>
+    <th:block th:case="'design'">
+        <div class="figure" th:if="${architecture != null}">
+            <h2>시스템 아키텍처</h2>
+            <img th:src="${architecture.imageUrl}" alt="시스템 아키텍처" />
+            <p th:text="${architecture.description}"></p>
+        </div>
+        <div class="figure" th:if="${erd != null}">
+            <h2>데이터 모델</h2>
+            <img th:src="${erd.imageUrl}" alt="데이터 모델" />
+            <p th:text="${erd.description}"></p>
+        </div>
+    </th:block>
+    <th:block th:case="'ui'">
+        <div class="figure" th:each="ui, it : ${uiImages}">
+            <h2 th:text="'서비스 화면 ' + ${it.count}"></h2>
+            <img th:src="${ui.imageUrl}" alt="서비스 화면" />
+            <p th:text="${ui.description}"></p>
+        </div>
+    </th:block>
+</th:block>
 </body>
 </html>

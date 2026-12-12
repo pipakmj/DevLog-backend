@@ -2,6 +2,7 @@ package com.devlog.devlog.auth.service;
 
 import com.devlog.devlog.auth.dto.project.ProjectRequest;
 import com.devlog.devlog.auth.entity.PortfolioEntity;
+import com.devlog.devlog.auth.entity.PortfolioTemplate;
 import com.devlog.devlog.auth.entity.UserEntity;
 import com.devlog.devlog.auth.entity.ProjectEntity;
 import com.devlog.devlog.global.exception.BusinessException;
@@ -57,6 +58,7 @@ class ProjectRepositoriesTest {
         assertThat(projects.getDetailProject(id).getGithubUrl()).isEqualTo(WEB);
         assertThat(projects.getAllProjects(PageRequest.of(0, 10)).getContent().getFirst().getGithubUrls())
                 .containsExactly(WEB, API);
+        assertThat(portfolios.getSharePortfolio("sample").getTemplateId()).isEqualTo(PortfolioTemplate.BASIC);
         assertThat(portfolios.getSharePortfolio("sample").getGithubUrls()).containsExactly(WEB, API);
         projects.updateProject(id, OWNER, ProjectRequest.builder().githubUrls(List.of(API, WEB)).build());
         assertThat(projects.getDetailProject(id).getGithubUrl()).isEqualTo(API);
@@ -88,10 +90,42 @@ class ProjectRepositoriesTest {
     }
 
     private CreatePortfolioRequest content(long projectId, String title, String revision) {
-        return CreatePortfolioRequest.builder().projectId(projectId).portfolioTitle(title)
+        return content(projectId, title, revision, null);
+    }
+
+    private CreatePortfolioRequest content(long projectId, String title, String revision, PortfolioTemplate template) {
+        return CreatePortfolioRequest.builder().projectId(projectId).portfolioTitle(title).templateId(template)
                 .draftVersion(revision).overview("Overview").roles("Role").techStack(List.of("Java"))
                 .features(List.of(new FeatureDTO("Feature", "Details"))).troubleshoots(List.of())
                 .status("COMPLETED").build();
+    }
+
+    @Test void templateFollowsThePrivateDraftUntilPublishAndSurvivesLegacyEdits() throws Exception {
+        long id = create();
+        assertThat(portfolios.getProjectPortfolio(OWNER, id).getPortfolio().getTemplateId())
+                .isEqualTo(PortfolioTemplate.BASIC);
+        var saved = portfolios.createPortfolio(OWNER, content(id, "Atlas", "", PortfolioTemplate.CAREER));
+        Long portfolioId = saved.getPortfolioId();
+        var entity = em.find(PortfolioEntity.class, portfolioId);
+        entity.setPublic(true);
+        entity.setShareToken("public");
+        em.flush();
+        em.clear();
+        var edited = content(id, "Private", saved.getDraftVersion(), PortfolioTemplate.TECHNICAL);
+        String version = portfolios.saveDraft(OWNER, id, edited);
+        em.clear();
+        var loaded = portfolios.getProjectPortfolio(OWNER, id);
+        assertThat(loaded.getDraft().content().getTemplateId()).isEqualTo(PortfolioTemplate.TECHNICAL);
+        assertThat(loaded.getPortfolio().getTemplateId()).isEqualTo(PortfolioTemplate.CAREER);
+        assertThat(portfolios.getSharePortfolio("public").getTemplateId()).isEqualTo(PortfolioTemplate.CAREER);
+        portfolios.updatePortfolio(OWNER, portfolioId, content(id, "Atlas", version, PortfolioTemplate.TECHNICAL));
+        em.flush();
+        em.clear();
+        assertThat(portfolios.getSharePortfolio("public").getTemplateId()).isEqualTo(PortfolioTemplate.TECHNICAL);
+        portfolios.updatePortfolio(OWNER, portfolioId, content(id, "Old client", null));
+        assertThat(portfolios.getSharePortfolio("public").getTemplateId()).isEqualTo(PortfolioTemplate.TECHNICAL);
+        portfolios.updatePortfolio(OWNER, portfolioId, content(id, "Reset", null, PortfolioTemplate.BASIC));
+        assertThat(portfolios.getSharePortfolio("public").getTemplateId()).isEqualTo(PortfolioTemplate.BASIC);
     }
 
     @Test void privateDraftSurvivesReloadAndRemainsSeparateFromPublicTitle() throws Exception {

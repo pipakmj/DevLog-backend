@@ -7,6 +7,7 @@ import com.devlog.devlog.auth.dto.portfolio.TroubleshootDTO;
 import com.devlog.devlog.auth.dto.portfolio.request.*;
 import com.devlog.devlog.auth.dto.portfolio.response.*;
 import com.devlog.devlog.auth.entity.PortfolioEntity;
+import com.devlog.devlog.auth.entity.PortfolioTemplate;
 import com.devlog.devlog.auth.entity.ProjectEntity;
 import com.devlog.devlog.auth.entity.UserEntity;
 import com.devlog.devlog.auth.repository.PortfolioRepository;
@@ -129,6 +130,7 @@ public class PortfolioService {
             throws JsonProcessingException {
         return PortfolioEntity.builder()
                 .portfolioTitle(title(request.getPortfolioTitle()))
+                .templateId(Objects.requireNonNullElse(request.getTemplateId(), PortfolioTemplate.BASIC))
                 .overview(request.getOverview())
                 .roles(request.getRoles())
                 .projectPeriod(request.getProjectPeriod())
@@ -203,6 +205,10 @@ public class PortfolioService {
         }
         String version = request.getDraftVersion() == null ? null
                 : replaceDraft(portfolioEntity.getProject().getId(), request.getDraftVersion(), null);
+        // Older clients omit templateId. Preserve the published choice on these edits.
+        if (request.getTemplateId() != null) {
+            portfolioEntity.setTemplateId(request.getTemplateId());
+        }
         if (request.getPortfolioTitle() != null) {
             portfolioEntity.setPortfolioTitle(title(request.getPortfolioTitle()));
         }
@@ -398,6 +404,7 @@ public class PortfolioService {
             return SharedPortfolioResponse.builder()
                     .id(portfolioEntity.getId())
                     .projectName(portfolioEntity.displayTitle())
+                    .templateId(portfolioEntity.getTemplateId())
                     .githubUrls(portfolioEntity.getProject().getGithubUrls())
                     .projectPeriod(portfolioEntity.getProjectPeriod())
                     .teamSize(portfolioEntity.getTeamSize())
@@ -473,6 +480,7 @@ public class PortfolioService {
                     .id(portfolio.getId())
                     .projectId(portfolio.getProject().getId())
                     .projectName(portfolio.displayTitle())
+                    .templateId(portfolio.getTemplateId())
                     .portfolioTitle(portfolio.getPortfolioTitle())
                     .githubUrls(portfolio.getProject().getGithubUrls())
                     .overview(portfolio.getOverview())
@@ -501,6 +509,7 @@ public class PortfolioService {
                 .id(null)
                 .projectId(project.getId())
                 .projectName(project.getTitle())
+                .templateId(PortfolioTemplate.BASIC)
                 .githubUrls(project.getGithubUrls())
                 .overview("")
                 .roles("")

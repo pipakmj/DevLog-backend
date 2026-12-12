@@ -5,6 +5,7 @@ import com.devlog.devlog.auth.dto.portfolio.ImageDTO;
 import com.devlog.devlog.auth.dto.portfolio.PortfolioImageDTO;
 import com.devlog.devlog.auth.dto.portfolio.TroubleshootDTO;
 import com.devlog.devlog.auth.entity.PortfolioEntity;
+import com.devlog.devlog.auth.entity.PortfolioTemplate;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -50,6 +51,15 @@ public class PdfGenerator {
                 image.getImageUrl().matches("https://res\\.cloudinary\\.com/[A-Za-z0-9_-]+/image/upload/[^\\s?#]+");
     }
 
+    // Render the same content once in each layout. The template name is never a file path.
+    private List<String> sections(PortfolioTemplate template) {
+        return switch (template) {
+            case BASIC -> List.of("stack", "links", "overview", "roles", "features", "issues", "metrics", "design", "ui");
+            case CAREER -> List.of("metrics", "roles", "overview", "features", "issues", "stack", "links", "design", "ui");
+            case TECHNICAL -> List.of("stack", "links", "design", "issues", "features", "overview", "roles", "metrics", "ui");
+        };
+    }
+
     public String generateHtml(PortfolioEntity portfolioEntity) throws JsonProcessingException {
         List<FeatureDTO> features =
                 objectMapper.readValue(
@@ -73,6 +83,9 @@ public class PdfGenerator {
                 );
         DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd");
         Context context = new Context();
+        PortfolioTemplate template = portfolioEntity.getTemplateId();
+        context.setVariable("templateId", template.name());
+        context.setVariable("sections", sections(template));
         context.setVariable("projectName", portfolioEntity.displayTitle());
         context.setVariable("githubUrls", portfolioEntity.getProject().getGithubUrls());
         context.setVariable("generatedAt", portfolioEntity.getUpdatedAt().format(dateFormat));
