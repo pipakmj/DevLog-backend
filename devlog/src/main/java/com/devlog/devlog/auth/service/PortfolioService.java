@@ -37,6 +37,7 @@ public class PortfolioService {
     private final ObjectMapper objectMapper;
     private final PdfGenerator pdfGenerator;
     private final GeminiService geminiService;
+    private final PortfolioVersions versions;
 
     private String title(String value) {
         if (value == null || value.isBlank()) return null;
@@ -56,13 +57,22 @@ public class PortfolioService {
         }
     }
 
-    // Keep a version even after publishing, so an older tab cannot recreate a stale draft.
-    private String replaceDraft(Long id, String expected, CreatePortfolioRequest content)
-            throws JsonProcessingException {
+    private PortfolioDraft lockDraft(Long id, String expected) {
         PortfolioDraft current = readDraft(projectRepository.lockDraft(id).orElse(null));
         if (!Objects.equals(current == null ? "" : current.version(), expected)) {
             throw new BusinessException(ErrorCode.DRAFT_CHANGED);
         }
+        return current;
+    }
+
+    // Keep a version even after publishing, so an older tab cannot recreate a stale draft.
+    private String replaceDraft(Long id, String expected, CreatePortfolioRequest content)
+            throws JsonProcessingException {
+        lockDraft(id, expected);
+        return writeDraft(id, content);
+    }
+
+    private String writeDraft(Long id, CreatePortfolioRequest content) throws JsonProcessingException {
         String version = UUID.randomUUID().toString();
         String json = objectMapper.writeValueAsString(new PortfolioDraft(version, content));
         if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65535) {
@@ -172,6 +182,22 @@ public class PortfolioService {
         }
         return convertToResponse(portfolioEntity);
     }
+
+    @Transactional(readOnly = true)
+    public List<PortfolioVersion> listVersions(String email, Long portfolioId) throws JsonProcessingException {
+        return versions.list(getPortfolio(email, portfolioId));
+    }
+
+    @Transactional(rollbackFor = JsonProcessingException.class)
+    public PortfolioDraft restoreVersion(String email, Long portfolioId, String versionId, String draftVersion)
+            throws JsonProcessingException {
+        var saved = getPortfolio(email, portfolioId);
+        var current = lockDraft(saved.getProjectId(), draftVersion);
+        var selected = versions.prepareRestore(saved, versionId, current == null ? null : current.content());
+        String next = writeDraft(saved.getProjectId(), selected);
+        return new PortfolioDraft(next, selected);
+    }
+
     @Transactional(readOnly = true)
     public ProjectPortfolioResponse getProjectPortfolio(String userEmail, Long projectId) {
         UserEntity user = userRepository.findByEmail(userEmail)
@@ -205,6 +231,7 @@ public class PortfolioService {
         }
         String version = request.getDraftVersion() == null ? null
                 : replaceDraft(portfolioEntity.getProject().getId(), request.getDraftVersion(), null);
+        var previous = versions.editable(convertToResponse(portfolioEntity));
         // Older clients omit templateId. Preserve the published choice on these edits.
         if (request.getTemplateId() != null) {
             portfolioEntity.setTemplateId(request.getTemplateId());
@@ -254,6 +281,7 @@ public class PortfolioService {
                 )
         );
 
+        versions.onUpdate(previous, convertToResponse(portfolioEntity));
         portfolioRepository.save(portfolioEntity);
         return PortfolioResponse.builder()
                 .draftVersion(version)

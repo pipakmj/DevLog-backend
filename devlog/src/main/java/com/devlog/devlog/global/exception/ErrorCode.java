@@ -36,6 +36,7 @@ public enum ErrorCode {
     INVALID_PORTFOLIO_TITLE(HttpStatus.BAD_REQUEST, "PORTFOLIO-004", "제목은 한 줄로 120자까지 입력해 주세요."),
     DRAFT_CHANGED(HttpStatus.CONFLICT, "PORTFOLIO-005", "다른 창에서 저장했습니다. 작성 내용을 복사한 뒤 새로고침해 주세요."),
     DRAFT_TOO_LARGE(HttpStatus.BAD_REQUEST, "PORTFOLIO-006", "임시저장 용량을 초과했습니다. 글이나 이미지 수를 줄여 주세요."),
+    PORTFOLIO_VERSION_NOT_FOUND(HttpStatus.NOT_FOUND, "PORTFOLIO-007", "저장 기록이 변경됐습니다. 목록을 다시 열어 주세요."),
     PORTFOLIO_NOT_FOUND(HttpStatus.NOT_FOUND, "PORTFOLIO-001", "포트폴리오를 찾을 수 없습니다."),
     UNAUTHORIZED_PORTFOLIO_ACCESS(HttpStatus.FORBIDDEN, "PORTFOLIO-002", "포트폴리오에 대한 권한이 없습니다."),
     AI_FEEDBACK_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS,"PORTFOLIO-003","오늘 AI 개선 사용량을 모두 사용했습니다. 내일 다시 시도해 주세요."),

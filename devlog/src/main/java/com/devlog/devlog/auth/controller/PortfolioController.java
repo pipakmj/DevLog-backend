@@ -23,6 +23,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
+import java.util.List;
+import org.springframework.http.CacheControl;
 
 @RestController
 @RequestMapping("/api")
@@ -137,6 +139,26 @@ public class PortfolioController {
                 SharePortfolioResponse res = portfolioService.sharePortfolio(authentication.getName(), portfolioId,
                                 request);
                 return ResponseEntity.ok(ApiResponse.success("공유 링크 생성 성공", res));
+        }
+
+        @GetMapping("/portfolios/{portfolioId}/versions")
+        public ResponseEntity<ApiResponse<List<PortfolioVersion>>> versions(Authentication authentication,
+                        @PathVariable Long portfolioId) throws JsonProcessingException {
+                var result = portfolioService.listVersions(authentication.getName(), portfolioId);
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .body(ApiResponse.success("포트폴리오 저장 기록 조회", result));
+        }
+
+        public record RestoreVersionRequest(String draftVersion) {}
+
+        @PostMapping("/portfolios/{portfolioId}/versions/{versionId}/restore")
+        public ResponseEntity<ApiResponse<PortfolioDraft>> restoreVersion(Authentication authentication,
+                        @PathVariable Long portfolioId, @PathVariable String versionId,
+                        @RequestBody RestoreVersionRequest request) throws JsonProcessingException {
+                var draft = portfolioService.restoreVersion(authentication.getName(), portfolioId, versionId,
+                        request.draftVersion());
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .body(ApiResponse.success("비공개 초안으로 복원했습니다.", draft));
         }
 
         @GetMapping("/portfolios/{portfolioId}/views")
