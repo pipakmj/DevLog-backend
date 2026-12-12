@@ -37,7 +37,53 @@ public class PortfolioService {
     private final PdfGenerator pdfGenerator;
     private final GeminiService geminiService;
 
+    private String title(String value) {
+        if (value == null || value.isBlank()) return null;
+        String result = value.strip();
+        if (result.length() > 120 || result.chars().anyMatch(Character::isISOControl)) {
+            throw new BusinessException(ErrorCode.INVALID_PORTFOLIO_TITLE);
+        }
+        return result;
+    }
+
+    private PortfolioDraft readDraft(String json) {
+        if (json == null) return null;
+        try {
+            return objectMapper.readValue(json, PortfolioDraft.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot read portfolio draft", e);
+        }
+    }
+
+    // Keep a version even after publishing, so an older tab cannot recreate a stale draft.
+    private String replaceDraft(Long id, String expected, CreatePortfolioRequest content)
+            throws JsonProcessingException {
+        PortfolioDraft current = readDraft(projectRepository.lockDraft(id).orElse(null));
+        if (!Objects.equals(current == null ? "" : current.version(), expected)) {
+            throw new BusinessException(ErrorCode.DRAFT_CHANGED);
+        }
+        String version = UUID.randomUUID().toString();
+        String json = objectMapper.writeValueAsString(new PortfolioDraft(version, content));
+        if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 65535) {
+            throw new BusinessException(ErrorCode.DRAFT_TOO_LARGE);
+        }
+        if (projectRepository.writeDraft(id, json) != 1) throw new BusinessException(ErrorCode.PROJECT_NOT_FOUND);
+        return version;
+    }
+
     @Transactional
+    public String saveDraft(String email, Long projectId, CreatePortfolioRequest request)
+            throws JsonProcessingException {
+        ProjectEntity project = projectRepository.findById(projectId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PROJECT_NOT_FOUND));
+        if (!Objects.equals(project.getUserEntity().getEmail(), email)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED_PROJECT_ACCESS);
+        }
+        title(request.getPortfolioTitle());
+        return replaceDraft(projectId, request.getDraftVersion(), request);
+    }
+
+    @Transactional(rollbackFor = JsonProcessingException.class)
     public PortfolioResponse createPortfolio(
             String userEmail,
             CreatePortfolioRequest request
@@ -55,43 +101,62 @@ public class PortfolioService {
         if (Objects.equals(request.getStatus(), "COMPLETED")) {
             validateCompleted(request);
         }
-        PortfolioEntity portfolio = portfolioRepository.save(
-                PortfolioEntity.builder()
-                        .overview(request.getOverview())
-                        .roles(request.getRoles())
-                        .projectPeriod(request.getProjectPeriod())
-                        .teamSize(request.getTeamSize())
-                        .primaryRole(request.getPrimaryRole())
-                        .techStackJson(
-                                objectMapper.writeValueAsString(
-                                        request.getTechStack()
-                                )
-                        )
-                        .featuresJson(
-                                objectMapper.writeValueAsString(
-                                        request.getFeatures()
-                                )
-                        )
-                        .troubleshootsJson(
-                                objectMapper.writeValueAsString(
-                                        request.getTroubleshoots()
-                                )
-                        )
-                        .imagesJson(
-                                objectMapper.writeValueAsString(
-                                        request.getImages()
-                                )
-                        )
-                        .metrics(request.getMetrics())
-                        .status(request.getStatus())
-                        .project(project)
-                        .build()
-        );
+        String version = request.getDraftVersion() == null ? null
+                : replaceDraft(project.getId(), request.getDraftVersion(), null);
+        PortfolioEntity portfolio = portfolioRepository.save(buildPortfolio(project, request));
 
         return PortfolioResponse.builder()
+                .draftVersion(version)
                 .portfolioId(portfolio.getId())
                 .status(portfolio.getStatus())
                 .updatedAt(portfolio.getUpdatedAt())
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] preview(String email, CreatePortfolioRequest request) throws JsonProcessingException {
+        ProjectEntity project = projectRepository.findById(request.getProjectId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.PROJECT_NOT_FOUND));
+        if (!Objects.equals(project.getUserEntity().getEmail(), email)) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED_PROJECT_ACCESS);
+        }
+        PortfolioEntity preview = buildPortfolio(project, request);
+        preview.setUpdatedAt(java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Seoul")));
+        return pdfGenerator.generatePdf(preview);
+    }
+
+    private PortfolioEntity buildPortfolio(ProjectEntity project, CreatePortfolioRequest request)
+            throws JsonProcessingException {
+        return PortfolioEntity.builder()
+                .portfolioTitle(title(request.getPortfolioTitle()))
+                .overview(request.getOverview())
+                .roles(request.getRoles())
+                .projectPeriod(request.getProjectPeriod())
+                .teamSize(request.getTeamSize())
+                .primaryRole(request.getPrimaryRole())
+                .techStackJson(
+                        objectMapper.writeValueAsString(
+                                request.getTechStack()
+                        )
+                )
+                .featuresJson(
+                        objectMapper.writeValueAsString(
+                                request.getFeatures()
+                        )
+                )
+                .troubleshootsJson(
+                        objectMapper.writeValueAsString(
+                                request.getTroubleshoots()
+                        )
+                )
+                .imagesJson(
+                        objectMapper.writeValueAsString(
+                                request.getImages()
+                        )
+                )
+                .metrics(request.getMetrics())
+                .status(request.getStatus())
+                .project(project)
                 .build();
     }
     @Transactional(readOnly = true)
@@ -115,20 +180,13 @@ public class PortfolioService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED_PROJECT_ACCESS);
         }
         Optional<PortfolioEntity> portfolioEntityOptional = portfolioRepository.findByProjectId(projectId);
-        if(portfolioEntityOptional.isPresent()) {
-            return ProjectPortfolioResponse.builder()
-                    .exists(true)
-                    .portfolio(
-                          convertToResponse(portfolioEntityOptional.get())
-                    )
-                    .build();
-        }
         return ProjectPortfolioResponse.builder()
-                .exists(false)
-                .portfolio(createInitialPortfolio(project))
+                .draft(readDraft(project.getPortfolioDraft()))
+                .exists(portfolioEntityOptional.isPresent())
+                .portfolio(portfolioEntityOptional.map(this::convertToResponse).orElseGet(() -> createInitialPortfolio(project)))
                 .build();
     }
-    @Transactional
+    @Transactional(rollbackFor = JsonProcessingException.class)
     public PortfolioResponse updatePortfolio(
             String userEmail,
             Long portfolioId,
@@ -142,6 +200,11 @@ public class PortfolioService {
         }
         if("COMPLETED".equals(request.getStatus())) {
             validateCompleted(request);
+        }
+        String version = request.getDraftVersion() == null ? null
+                : replaceDraft(portfolioEntity.getProject().getId(), request.getDraftVersion(), null);
+        if (request.getPortfolioTitle() != null) {
+            portfolioEntity.setPortfolioTitle(title(request.getPortfolioTitle()));
         }
         portfolioEntity.setOverview(
                 request.getOverview()
@@ -187,6 +250,7 @@ public class PortfolioService {
 
         portfolioRepository.save(portfolioEntity);
         return PortfolioResponse.builder()
+                .draftVersion(version)
                 .portfolioId(portfolioEntity.getId())
                 .status(portfolioEntity.getStatus())
                 .updatedAt(portfolioEntity.getUpdatedAt())
@@ -215,6 +279,7 @@ public class PortfolioService {
          * 1. Portfolio를 독립 엔티티로 관리하거나
          * 2. orphanRemoval/cascade 정책 재검토 필요
          */
+        projectRepository.writeDraft(project.getId(), null);
         project.setPortfolioEntity(null);
         // 변경된 연관관계 반영
         projectRepository.save(project);
@@ -307,6 +372,7 @@ public class PortfolioService {
     @Transactional(readOnly = true)
     public SharedPortfolioResponse getSharePortfolio(String shareToken) {
         PortfolioEntity portfolioEntity = portfolioRepository.findByShareToken(shareToken)
+                .filter(PortfolioEntity::isPublic)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PORTFOLIO_NOT_FOUND));
         try {
             List<String> techStack =
@@ -331,7 +397,7 @@ public class PortfolioService {
                     );
             return SharedPortfolioResponse.builder()
                     .id(portfolioEntity.getId())
-                    .projectName(portfolioEntity.getProject().getTitle())
+                    .projectName(portfolioEntity.displayTitle())
                     .githubUrls(portfolioEntity.getProject().getGithubUrls())
                     .projectPeriod(portfolioEntity.getProjectPeriod())
                     .teamSize(portfolioEntity.getTeamSize())
@@ -406,7 +472,8 @@ public class PortfolioService {
             return PortfolioDetailResponse.builder()
                     .id(portfolio.getId())
                     .projectId(portfolio.getProject().getId())
-                    .projectName(portfolio.getProject().getTitle())
+                    .projectName(portfolio.displayTitle())
+                    .portfolioTitle(portfolio.getPortfolioTitle())
                     .githubUrls(portfolio.getProject().getGithubUrls())
                     .overview(portfolio.getOverview())
                     .roles(portfolio.getRoles())
@@ -441,7 +508,7 @@ public class PortfolioService {
                 .teamSize("")
                 .primaryRole("")
                 .techStack(Arrays.stream(
-                        project.getTechStack().split(",")
+                        Objects.toString(project.getTechStack(), "").split(",")
                 ).map(String::trim).toList()
                 )
                 .features(List.of())

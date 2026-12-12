@@ -19,6 +19,7 @@ public class PortfolioDetailResponse {
     private Long id;
     private Long projectId;
     private String projectName;
+    private String portfolioTitle;
     private List<String> githubUrls;
     private String overview;
     private String roles;

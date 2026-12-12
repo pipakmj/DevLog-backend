@@ -17,7 +17,7 @@ public final class GitHubRepositories {
 
     private GitHubRepositories() {}
 
-    private static String canonical(String url) {
+    public static String canonical(String url) {
         if (url == null) return null;
         var match = REPOSITORY.matcher(url.strip());
         if (!match.matches()) return null;

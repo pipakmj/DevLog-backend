@@ -27,10 +27,15 @@ public enum ErrorCode {
     UNAUTHORIZED_POST_ACCESS(HttpStatus.FORBIDDEN, "POST-002", "포스트에 대한 권한이 없습니다."),
     COMMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "COMMENT-001", "댓글을 찾을 수 없습니다."),
     UNAUTHORIZED_COMMENT_ACCESS(HttpStatus.FORBIDDEN, "COMMENT-002", "댓글에 대한 권한이 없습니다."),
-    API_RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "API-001", "일일 요청 제한에 도달했습니다."),
+    ANALYSIS_REPOSITORIES(HttpStatus.BAD_REQUEST, "API-002", "중복 없이 공개 저장소를 1~5개 선택해 주세요."),
+    REPOSITORY_NOT_PUBLIC(HttpStatus.BAD_REQUEST, "API-003", "분석할 공개 저장소를 확인할 수 없습니다. 주소와 공개 여부를 확인해 주세요."),
+    API_RATE_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS, "API-001", "첫 요청부터 5일 동안 분석을 5회까지 요청할 수 있습니다."),
     INVALID_INPUT_VALUE(HttpStatus.BAD_REQUEST, "PROJECT-003", "허용되지 않은 주소입니다."),
 
     //Portfolio
+    INVALID_PORTFOLIO_TITLE(HttpStatus.BAD_REQUEST, "PORTFOLIO-004", "제목은 한 줄로 120자까지 입력해 주세요."),
+    DRAFT_CHANGED(HttpStatus.CONFLICT, "PORTFOLIO-005", "다른 창에서 저장했습니다. 작성 내용을 복사한 뒤 새로고침해 주세요."),
+    DRAFT_TOO_LARGE(HttpStatus.BAD_REQUEST, "PORTFOLIO-006", "임시저장 용량을 초과했습니다. 글이나 이미지 수를 줄여 주세요."),
     PORTFOLIO_NOT_FOUND(HttpStatus.NOT_FOUND, "PORTFOLIO-001", "포트폴리오를 찾을 수 없습니다."),
     UNAUTHORIZED_PORTFOLIO_ACCESS(HttpStatus.FORBIDDEN, "PORTFOLIO-002", "포트폴리오에 대한 권한이 없습니다."),
     AI_FEEDBACK_DAILY_LIMIT_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS,"PORTFOLIO-003","오늘 AI 개선 사용량을 모두 사용했습니다. 내일 다시 시도해 주세요."),

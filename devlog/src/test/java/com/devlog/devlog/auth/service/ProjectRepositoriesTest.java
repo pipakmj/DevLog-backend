@@ -5,6 +5,8 @@ import com.devlog.devlog.auth.entity.PortfolioEntity;
 import com.devlog.devlog.auth.entity.UserEntity;
 import com.devlog.devlog.auth.entity.ProjectEntity;
 import com.devlog.devlog.global.exception.BusinessException;
+import com.devlog.devlog.auth.dto.portfolio.request.CreatePortfolioRequest;
+import com.devlog.devlog.auth.dto.portfolio.FeatureDTO;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,7 @@ class ProjectRepositoriesTest {
     @Autowired EntityManager em;
     @Autowired ProjectService projects;
     @Autowired PortfolioService portfolios;
+    @Autowired PortfolioViews views;
     @TestBean CacheManager cacheManager;
     static CacheManager cacheManager() { return new ConcurrentMapCacheManager(); }
 
@@ -82,5 +85,81 @@ class ProjectRepositoriesTest {
         var remove = ProjectRequest.builder().githubUrls(List.of()).build();
         assertThatThrownBy(() -> projects.updateProject(id, "other@example.test", remove))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    private CreatePortfolioRequest content(long projectId, String title, String revision) {
+        return CreatePortfolioRequest.builder().projectId(projectId).portfolioTitle(title)
+                .draftVersion(revision).overview("Overview").roles("Role").techStack(List.of("Java"))
+                .features(List.of(new FeatureDTO("Feature", "Details"))).troubleshoots(List.of())
+                .status("COMPLETED").build();
+    }
+
+    @Test void privateDraftSurvivesReloadAndRemainsSeparateFromPublicTitle() throws Exception {
+        long id = create();
+        var saved = portfolios.createPortfolio(OWNER, content(id, "  Launch  ", ""));
+        var entity = em.find(PortfolioEntity.class, saved.getPortfolioId());
+        entity.setPublic(true);
+        entity.setShareToken("sample");
+        em.flush();
+        em.clear();
+        var next = content(id, "Private edit", saved.getDraftVersion());
+        String version = portfolios.saveDraft(OWNER, id, next);
+        em.clear();
+        var result = portfolios.getProjectPortfolio(OWNER, id);
+        assertThat(result.getDraft().content().getPortfolioTitle()).isEqualTo("Private edit");
+        assertThat(result.getPortfolio().getPortfolioTitle()).isEqualTo("Launch");
+        assertThat(portfolios.getSharePortfolio("sample").getProjectName()).isEqualTo("Launch");
+        assertThat(projects.getDetailProject(id).getTitle()).isEqualTo("Atlas");
+        portfolios.updatePortfolio(OWNER, saved.getPortfolioId(), content(id, " ", version));
+        em.flush();
+        em.clear();
+        assertThat(portfolios.getSharePortfolio("sample").getProjectName()).isEqualTo("Atlas");
+        assertThat(portfolios.getProjectPortfolio(OWNER, id).getDraft().content()).isNull();
+        assertThatThrownBy(() -> portfolios.saveDraft(OWNER, id, next)).isInstanceOf(BusinessException.class);
+    }
+
+    @Test void rejectsUnauthorizedDraftPreviewAndOversizedTitle() {
+        long id = create();
+        var input = content(id, "Edit", "");
+        assertThatThrownBy(() -> portfolios.saveDraft("other@example.test", id, input))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> portfolios.preview("other@example.test", input))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> portfolios.createPortfolio(OWNER, content(id, "a".repeat(121), "")))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test void countsOnlyPublicLoadsWithoutTouchingTheLastEditTime() throws Exception {
+        long id = create();
+        var saved = portfolios.createPortfolio(OWNER, content(id, "First", ""));
+        Long portfolioId = saved.getPortfolioId();
+        var entity = em.find(PortfolioEntity.class, portfolioId);
+        entity.setShareToken("test");
+        em.flush();
+        views.record(portfolioId, "test");
+        entity.setPublic(true);
+        em.flush();
+        em.clear();
+        var edited = em.find(PortfolioEntity.class, portfolioId).getUpdatedAt();
+        views.record(portfolioId, "other");
+        views.record(portfolioId, "test");
+        views.record(portfolioId, "test");
+        em.clear();
+        var report = views.report(portfolioId, OWNER);
+        assertThat(report.days()).hasSize(30);
+        assertThat(report.today()).isEqualTo(2L);
+        assertThat(report.total()).isEqualTo(2L);
+        assertThat(em.find(PortfolioEntity.class, portfolioId).getUpdatedAt()).isEqualTo(edited);
+        assertThatThrownBy(() -> views.report(portfolioId, "other@example.test"))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test void dailyWindowDropsOldBucketsWithoutLosingLifetimeTotal() {
+        var counts = new PortfolioViews.Counts(9, java.util.Map.of("2024-11-30", 9L));
+        var day = java.time.LocalDate.parse("2025-01-02");
+        var updated = counts.add(day);
+        assertThat(updated.days()).hasSize(1);
+        assertThat(updated.report(day).total()).isEqualTo(10L);
+        assertThat(updated.report(day.plusDays(1)).today()).isZero();
     }
 }

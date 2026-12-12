@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class PortfolioResponse {
     private Long portfolioId;
+    private String draftVersion;
     private String status;
     private LocalDateTime updatedAt;
 }

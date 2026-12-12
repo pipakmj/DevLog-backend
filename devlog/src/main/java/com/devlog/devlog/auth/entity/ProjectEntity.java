@@ -27,6 +27,11 @@ public class ProjectEntity {
     @Column(name = "additional_github_urls", columnDefinition = "TEXT")
     String additionalGithubUrls;
 
+    // Only the owner-only draft operations can write this value.
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "portfolio_draft", columnDefinition = "TEXT", insertable = false, updatable = false)
+    String portfolioDraft;
+
     public java.util.List<String> getGithubUrls() {
         return GitHubRepositories.stored(githubUrl, additionalGithubUrls);
     }

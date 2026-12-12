@@ -1,5 +1,7 @@
 package com.devlog.devlog.auth.service;
 
+import com.devlog.devlog.global.exception.BusinessException;
+import com.devlog.devlog.global.exception.ErrorCode;
 import com.fasterxml.jackson.databind.JsonNode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,13 +26,17 @@ public class GitHubApiService {
     @Value("${GITHUB_TOKEN:}")
     private String githubToken;
 
-    public String extractOwnerRepo(String githubUrl) {
-        String path = githubUrl
-                .replace("https://github.com/", "")
-                .replace("http://github.com/", "");
-        if(path.endsWith("/")) path = path.substring(0, path.length()-1);
-        if(path.endsWith(".git")) path = path.substring(0, path.length()-4);
-        return path;
+    public void requirePublic(String name) {
+        try {
+            JsonNode repo = restTemplate.exchange(GITHUB_API + "/repos/" + name, HttpMethod.GET,
+                    new HttpEntity<>(createHeaders()), JsonNode.class).getBody();
+            if (repo != null && repo.path("private").isBoolean() && !repo.path("private").asBoolean()
+                    && "public".equals(repo.path("visibility").asText())
+                    && name.equalsIgnoreCase(repo.path("full_name").asText())) return;
+        } catch (org.springframework.web.client.HttpClientErrorException.NotFound ignored) {
+            // Do not reveal whether a private repository exists.
+        }
+        throw new BusinessException(ErrorCode.REPOSITORY_NOT_PUBLIC);
     }
 
     private HttpHeaders createHeaders() {

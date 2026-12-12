@@ -28,6 +28,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @org.springframework.test.context.ActiveProfiles("test")
 @DisplayName("PortfolioController AI 피드백 롤백 테스트")
 public class PortfolioControllerTest {
+    @MockitoBean
+    private com.devlog.devlog.auth.service.PortfolioViews views;
     @Autowired
     private MockMvc mockMvc;
     @MockitoBean

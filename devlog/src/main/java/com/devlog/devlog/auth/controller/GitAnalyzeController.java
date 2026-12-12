@@ -33,6 +33,7 @@ public class GitAnalyzeController {
             @RequestBody GitAnalyzeRequest request,
             Authentication authentication) {
 
+        var repositories = request.repositories();
         String userEmail = authentication.getName();
         String limitKey = RATE_LIMIT_PREFIX + userEmail;
 
@@ -42,12 +43,12 @@ public class GitAnalyzeController {
             redisTemplate.expire(limitKey, Duration.ofDays(5));
         }
 
-        if (count != null && count > MAX_REQUEST_LIMIT) {
+        if (count == null || count > MAX_REQUEST_LIMIT) {
             throw new BusinessException(ErrorCode.API_RATE_LIMIT_EXCEEDED);
         }
 
-        GitAnalyzeResponse response =
-                gitAnalyzeService.analyze(request.getGitUrl());
+        gitAnalyzeService.checkVisibility(repositories);
+        GitAnalyzeResponse response = gitAnalyzeService.analyze(repositories);
 
         int remaining = MAX_REQUEST_LIMIT - count.intValue();
 

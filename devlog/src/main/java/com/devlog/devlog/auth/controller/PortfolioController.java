@@ -7,6 +7,7 @@ import com.devlog.devlog.auth.dto.portfolio.request.SharePortfolioRequest;
 import com.devlog.devlog.auth.dto.portfolio.response.*;
 
 import com.devlog.devlog.auth.service.PortfolioService;
+import com.devlog.devlog.auth.service.PortfolioViews;
 import com.devlog.devlog.global.common.ApiResponse;
 import com.devlog.devlog.global.common.RateLimitService;
 import com.devlog.devlog.global.common.UsageLimitResponse;
@@ -28,6 +29,7 @@ import java.time.Duration;
 @RequiredArgsConstructor
 public class PortfolioController {
         private final PortfolioService portfolioService;
+        private final PortfolioViews views;
         private static final String RATE_LIMIT_PREFIX = "portfolio_feedback_limit:";
         private final int MAX_REQUEST_LIMIT = 5;
         private final RateLimitService rateLimitService;
@@ -55,6 +57,14 @@ public class PortfolioController {
                 ProjectPortfolioResponse res = portfolioService.getProjectPortfolio(authentication.getName(),
                                 projectId);
                 return ResponseEntity.ok(ApiResponse.success("프로젝트 포트폴리오 조회 성공", res));
+        }
+
+        @PutMapping("/projects/{projectId}/portfolio/draft")
+        public ResponseEntity<ApiResponse<String>> saveDraft(Authentication authentication,
+                        @PathVariable Long projectId, @RequestBody CreatePortfolioRequest request)
+                        throws JsonProcessingException {
+                String version = portfolioService.saveDraft(authentication.getName(), projectId, request);
+                return ResponseEntity.ok(ApiResponse.success("비공개 임시저장 완료", version));
         }
 
         @PatchMapping("/portfolios/{portfolioID}")
@@ -97,6 +107,13 @@ public class PortfolioController {
                 }
         }
 
+        @PostMapping(value = "/portfolios/preview", produces = MediaType.APPLICATION_PDF_VALUE)
+        public ResponseEntity<byte[]> preview(Authentication authentication, @RequestBody CreatePortfolioRequest request)
+                        throws JsonProcessingException {
+                return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                        .body(portfolioService.preview(authentication.getName(), request));
+        }
+
         @PostMapping(value = "/portfolios/{portfolioId}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
         public ResponseEntity<byte[]> downloadPdf(
                         Authentication authentication,
@@ -122,10 +139,25 @@ public class PortfolioController {
                 return ResponseEntity.ok(ApiResponse.success("공유 링크 생성 성공", res));
         }
 
+        @GetMapping("/portfolios/{portfolioId}/views")
+        public ResponseEntity<ApiResponse<PortfolioViews.Report>> views(Authentication authentication,
+                        @PathVariable Long portfolioId) throws JsonProcessingException {
+                var report = views.report(portfolioId, authentication.getName());
+                return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                        .body(ApiResponse.success("공유 포트폴리오 조회 통계", report));
+        }
+
         @GetMapping("/portfolios/share/{shareToken}")
         public ResponseEntity<ApiResponse<SharedPortfolioResponse>> getSharePortfolio(@PathVariable String shareToken) {
                 SharedPortfolioResponse res = portfolioService.getSharePortfolio(shareToken);
-                return ResponseEntity.ok(ApiResponse.success("공유 포트폴리오 조회 성공", res));
+                try {
+                        views.record(res.getId(), shareToken);
+                } catch (Exception ignored) {
+                        org.slf4j.LoggerFactory.getLogger(PortfolioController.class)
+                                .warn("Portfolio view could not be counted");
+                }
+                return ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                        .body(ApiResponse.success("공유 포트폴리오 조회 성공", res));
         }
 
 }

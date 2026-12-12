@@ -18,6 +18,17 @@ public class PortfolioEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Column(length = 120)
+    private String portfolioTitle;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "view_counts", columnDefinition = "TEXT", updatable = false, insertable = false)
+    private String viewCounts;
+
+    public String displayTitle() {
+        return portfolioTitle == null || portfolioTitle.isBlank() ? project.getTitle() : portfolioTitle;
+    }
+
     private String overview;
     private String roles;
     private String projectPeriod;

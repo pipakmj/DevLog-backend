@@ -35,6 +35,13 @@ public interface ProjectRepository extends JpaRepository<ProjectEntity, Long> {
     @Query(SUMMARY + "where p.id = :id")
     Optional<ProjectResponse> findSummaryById(@Param("id") Long id);
 
+    @Query(value = "SELECT portfolio_draft FROM projects WHERE id = :id FOR UPDATE", nativeQuery = true)
+    Optional<String> lockDraft(@Param("id") Long projectId);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @Query(value = "UPDATE projects SET portfolio_draft = :draft WHERE id = :id", nativeQuery = true)
+    int writeDraft(@Param("id") Long projectId, @Param("draft") String draft);
+
     // PortfolioBuilderService 용 (전체 페이지 수 포함)
     @Query("SELECT p FROM ProjectEntity p WHERE p.userEntity.id = :userId")
     Page<ProjectEntity> findPageByUserEntityId(@Param("userId") int userId, Pageable pageable);

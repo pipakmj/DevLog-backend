@@ -16,6 +16,8 @@ import java.util.List;
 @AllArgsConstructor
 public class CreatePortfolioRequest {
     private Long projectId;
+    private String portfolioTitle;
+    private String draftVersion;
     private String overview;
     private String roles;
     private String projectPeriod;

@@ -7,5 +7,6 @@ import lombok.Getter;
 @Builder
 public class ProjectPortfolioResponse {
     private boolean exists;
+    private PortfolioDraft draft;
     private PortfolioDetailResponse portfolio;
 }

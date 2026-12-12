@@ -1,6 +1,7 @@
 package com.devlog.devlog.global.common;
 
 import com.devlog.devlog.auth.dto.portfolio.FeatureDTO;
+import com.devlog.devlog.auth.dto.portfolio.ImageDTO;
 import com.devlog.devlog.auth.dto.portfolio.PortfolioImageDTO;
 import com.devlog.devlog.auth.dto.portfolio.TroubleshootDTO;
 import com.devlog.devlog.auth.entity.PortfolioEntity;
@@ -14,9 +15,7 @@ import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
 import java.io.ByteArrayOutputStream;
-import java.text.SimpleDateFormat;
 import java.time.format.DateTimeFormatter;
-import java.util.Date;
 import java.util.List;
 
 @Service
@@ -45,6 +44,12 @@ public class PdfGenerator {
         }
     }
 
+    private boolean supported(ImageDTO image) {
+        // Both preview and export render only uploads hosted by the image provider.
+        return image != null && image.getImageUrl() != null &&
+                image.getImageUrl().matches("https://res\\.cloudinary\\.com/[A-Za-z0-9_-]+/image/upload/[^\\s?#]+");
+    }
+
     public String generateHtml(PortfolioEntity portfolioEntity) throws JsonProcessingException {
         List<FeatureDTO> features =
                 objectMapper.readValue(
@@ -68,24 +73,24 @@ public class PdfGenerator {
                 );
         DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd");
         Context context = new Context();
-        context.setVariable("projectName", portfolioEntity.getProject().getTitle());
+        context.setVariable("projectName", portfolioEntity.displayTitle());
         context.setVariable("githubUrls", portfolioEntity.getProject().getGithubUrls());
         context.setVariable("generatedAt", portfolioEntity.getUpdatedAt().format(dateFormat));
         context.setVariable("projectPeriod", portfolioEntity.getProjectPeriod());
         context.setVariable("teamSize", portfolioEntity.getTeamSize());
         context.setVariable("primaryRole", portfolioEntity.getPrimaryRole());
-        context.setVariable("techStackSummary", techStacks);
         context.setVariable("overview", portfolioEntity.getOverview());
         context.setVariable("roles", portfolioEntity.getRoles());
         context.setVariable("metrics", portfolioEntity.getMetrics());
         context.setVariable("techStacks", techStacks);
         context.setVariable("features", features);
         context.setVariable("troubleshoots", troubleshoots);
-        context.setVariable("architectureImageUrl", images.getArchitecture().getImageUrl());
-        context.setVariable("architectureDescription", images.getArchitecture().getDescription());
-        context.setVariable("erdImageUrl", images.getErd().getImageUrl());
-        context.setVariable("erdDescription", images.getErd().getDescription());
-        context.setVariable("uiImages", images.getUi());
+        if (images != null) {
+            if (supported(images.getArchitecture())) context.setVariable("architecture", images.getArchitecture());
+            if (supported(images.getErd())) context.setVariable("erd", images.getErd());
+            if (images.getUi() != null) context.setVariable("uiImages", images.getUi().stream()
+                    .filter(this::supported).toList());
+        }
         return templateEngine.process("portfolio-pdf", context);
     }
 }
