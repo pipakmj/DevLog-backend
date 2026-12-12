@@ -93,7 +93,6 @@ public class GeminiService {
                                 ObjectMapper objectMapper = new ObjectMapper();
                                 return objectMapper.readValue(jsonText, AiFeedbackResponse.class);
                         } catch (Exception e) {
-                                e.printStackTrace();
                                 throw new RuntimeException("AI 피드백 결과를 처리하는 중 오류가 발생했습니다.");
                         }
                 }

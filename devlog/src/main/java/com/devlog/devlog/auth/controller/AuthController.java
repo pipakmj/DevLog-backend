@@ -6,7 +6,9 @@ import com.devlog.devlog.auth.dto.auth.SignUpRequest;
 import com.devlog.devlog.auth.dto.auth.ValificationCodeRequest;
 import com.devlog.devlog.auth.dto.user.UserResponse;
 import com.devlog.devlog.auth.entity.UserEntity;
+import com.devlog.devlog.auth.service.LoginSessions;
 import com.devlog.devlog.auth.service.UserService;
+import io.swagger.v3.oas.annotations.Operation;
 import com.devlog.devlog.global.common.ApiResponse;
 import com.devlog.devlog.global.exception.BusinessException;
 import com.devlog.devlog.global.exception.ErrorCode;
@@ -65,20 +67,21 @@ public class AuthController {
     }
 
 
+    @Operation(summary = "로그인", description = "접근 토큰은 응답 본문으로, 갱신 토큰은 HttpOnly 쿠키로 전달합니다.")
     @PostMapping("/signin")
     public ResponseEntity<ApiResponse<UserResponse>> signIn(
             @RequestBody @Valid SignInRequest request,
             HttpServletResponse response
     ) {
         UserEntity user = userService.signIn(request);
-        String accessToken = jwtTokenProvider.createAccessToken(user.getEmail());
         String refreshToken = jwtTokenProvider.createRefreshToken(user.getEmail());
+        String accessToken = jwtTokenProvider.createAccessToken(user, refreshToken);
         userService.saveRefreshToken(user.getEmail(), refreshToken);
         ResponseCookie cookie = ResponseCookie.from("refreshToken", refreshToken)
                 .httpOnly(true)
-                .secure(true)// 테스트환경(http)에서 false, 배포(https)시 true
+                .secure(true)
                 .path("/")
-                .maxAge(14 * 24 * 60 * 60)
+                .maxAge(LoginSessions.LIFETIME)
                 .sameSite("None")
                 .build();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
@@ -98,6 +101,8 @@ public class AuthController {
         userService.signOut(authentication.getName());
         ResponseCookie cookie = ResponseCookie.from("refreshToken", "")
                 .httpOnly(true)
+                .secure(true)
+                .sameSite("None")
                 .path("/")
                 .maxAge(0)
                 .build();
@@ -106,6 +111,7 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.OK).body(ApiResponse.success("성공적으로 로그아웃 되었습니다", null));
     }
 
+    @Operation(summary = "현재 로그인 세션 갱신")
     @PostMapping("/refresh")
     public ResponseEntity<ApiResponse<Map<String, String>>> refresh(
             @CookieValue(value = "refreshToken", required = false) String refreshToken

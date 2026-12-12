@@ -48,7 +48,6 @@ public class GitAnalyzeService {
 
             return buildResponse(techStack, aiResult);
         } catch (Exception e) {
-            e.printStackTrace();
             throw new RuntimeException("분석 중 오류가 발생했습니다.", e);
         }
     }

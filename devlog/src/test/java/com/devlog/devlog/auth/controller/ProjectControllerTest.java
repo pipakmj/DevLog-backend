@@ -4,6 +4,7 @@ import com.devlog.devlog.auth.dto.project.ProjectRequest;
 import com.devlog.devlog.auth.dto.project.ProjectResponse;
 import com.devlog.devlog.auth.repository.ProjectRepository;
 import com.devlog.devlog.auth.service.ProjectService;
+import com.devlog.devlog.auth.service.LoginSessions;
 import com.devlog.devlog.global.provider.JwtTokenProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -47,6 +48,9 @@ class ProjectControllerTest {
 
         @MockitoBean
         private JwtTokenProvider jwtTokenProvider;
+
+        @MockitoBean
+        private LoginSessions loginSessions;
 
         @Test
         @DisplayName("성공: 비로그인 상태에서 프로젝트 개별 상세 조회가 가능하다.")

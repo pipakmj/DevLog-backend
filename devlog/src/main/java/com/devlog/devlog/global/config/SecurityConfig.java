@@ -1,13 +1,14 @@
 package com.devlog.devlog.global.config;
 
+import com.devlog.devlog.auth.service.LoginSessions;
 import com.devlog.devlog.global.filter.JwtAuthenticationFilter;
 import com.devlog.devlog.global.provider.JwtTokenProvider;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -15,7 +16,6 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -28,6 +28,7 @@ import java.util.Arrays;
 @RequiredArgsConstructor
 public class SecurityConfig {
         private final JwtTokenProvider jwtTokenProvider;
+        private final LoginSessions loginSessions;
 
         @Bean
         public PasswordEncoder passwordEncoder() {
@@ -43,10 +44,17 @@ public class SecurityConfig {
                                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                         .authorizeHttpRequests(auth -> auth
                                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                                        .requestMatchers("/auth/signin", "/auth/signup/**", "/auth/refresh", "/error","/health", "/auth/password/**","/v3/api-docs/**", "/scalar/**").permitAll()
-                                        .requestMatchers(HttpMethod.GET, "/api/project/all", "/api/project/{id}", "/api/posts/**", "/api/posts/{postId}", "/api/portfolios/share/**").permitAll()
-                                        .requestMatchers(HttpMethod.PATCH, "/api/posts/{postId}/views").permitAll()
-                                        .requestMatchers("/auth/signout", "/api/**").authenticated()
+                                        .requestMatchers("/error").permitAll()
+                                        .requestMatchers(HttpMethod.POST, "/auth/signin", "/auth/refresh", "/auth/signup",
+                                                "/auth/signup/send-code", "/auth/signup/verify-code",
+                                                "/auth/password/forgot", "/auth/password/code", "/auth/password/reset").permitAll()
+                                        .requestMatchers(HttpMethod.GET, "/health", "/v3/api-docs/**", "/scalar/**").permitAll()
+                                        .requestMatchers("/api/project/mine", "/api/project/mine/**").authenticated()
+                                        .requestMatchers(HttpMethod.GET, "/api/project/all", "/api/project/{id:[0-9]+}",
+                                                "/api/posts", "/api/posts/{postId:[0-9]+}",
+                                                "/api/posts/{postId:[0-9]+}/like/status", "/api/posts/{postId:[0-9]+}/comments",
+                                                "/api/portfolios/share/{shareToken}").permitAll()
+                                        .requestMatchers(HttpMethod.PATCH, "/api/posts/{postId:[0-9]+}/views").permitAll()
                                         .anyRequest().authenticated())
                         .exceptionHandling(exception -> exception
                                 // 401 Unauthorized: 토큰 없이 접근 시 401 에러 반환 (프론트의 재발급 유도)
@@ -63,16 +71,19 @@ public class SecurityConfig {
                                 })
                         )
                         .addFilterBefore(
-                                        new JwtAuthenticationFilter(jwtTokenProvider),
+                                        new JwtAuthenticationFilter(jwtTokenProvider, loginSessions),
                                         UsernamePasswordAuthenticationFilter.class);
 
                 return http.build();
         }
 
         @Bean
-        protected CorsConfigurationSource corsConfigurationSource() {
+        protected CorsConfigurationSource corsConfigurationSource(@Value("${FRONTEND_URL:}") String frontendUrl) {
                 CorsConfiguration configuration = new CorsConfiguration();
-                configuration.setAllowedOrigins(Arrays.asList("https://dev-log-frontend-eob7.vercel.app/","http://localhost:5173"));
+                configuration.addAllowedOrigin("https://dev-log-frontend-eob7.vercel.app");
+                if (frontendUrl.equals("http://localhost:5173") || frontendUrl.equals("http://localhost:5173/")) {
+                        configuration.addAllowedOrigin("http://localhost:5173");
+                }
                 configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
                 configuration.setAllowedHeaders(Arrays.asList("*"));
                 configuration.setExposedHeaders(Arrays.asList("X-RateLimit-Limit", "X-RateLimit-Remaining"));

@@ -45,6 +45,9 @@ public class UserServiceTest {
     private JwtTokenProvider jwtTokenProvider;
 
     @Mock
+    private LoginSessions sessions;
+
+    @Mock
     private EmailCodeService emailCodes;
 
     @Mock
@@ -62,6 +65,13 @@ public class UserServiceTest {
         when(userRepository.findByEmail(email)).thenReturn(Optional.of(UserEntity.builder().email(email).build()));
         userService.forgotPassword(email);
         verify(emailCodes).send(email, MailService.Purpose.PASSWORD_RESET);
+    }
+
+    @Test
+    void passwordRecoveryDoesNotSendToAnUnknownAddress() {
+        when(userRepository.findByEmail("absent@example.test")).thenReturn(Optional.empty());
+        userService.forgotPassword("absent@example.test");
+        verifyNoInteractions(emailCodes);
     }
 
     @Test
@@ -99,6 +109,7 @@ public class UserServiceTest {
         when(passwordEncoder.encode("new-password")).thenReturn("encoded");
         userService.resetPassword(token, "new-password");
         assertThat(person.getPassword()).isEqualTo("encoded");
+        verify(sessions).revoke(email);
         assertThatThrownBy(() -> userService.resetPassword(token, "new-password"))
                 .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_TOKEN);
         verify(userRepository, times(1)).save(person);
@@ -199,7 +210,7 @@ public class UserServiceTest {
         }
 
         @Test
-        @DisplayName("실패: 가입되지 않은 이메일의 경우 USER_NOT_FOUND 예외가 발생한다.")
+        @DisplayName("미등록 이메일도 같은 로그인 실패 응답을 반환한다.")
         void signIn_Fail_UserNotFound() {
             // given
             SignInRequest request = new SignInRequest();
@@ -211,11 +222,11 @@ public class UserServiceTest {
             // when & then
             assertThatThrownBy(() -> userService.signIn(request))
                     .isInstanceOf(BusinessException.class)
-                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.USER_NOT_FOUND);
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_CREDENTIALS);
         }
 
         @Test
-        @DisplayName("실패: 패스워드가 잘못된 경우 INVALID_PASSWORD 예외가 발생한다.")
+        @DisplayName("비밀번호가 일치하지 않으면 로그인 실패 응답을 반환한다.")
         void signIn_Fail_InvalidPassword() {
             // given
             SignInRequest request = new SignInRequest();
@@ -233,7 +244,7 @@ public class UserServiceTest {
             // when & then
             assertThatThrownBy(() -> userService.signIn(request))
                     .isInstanceOf(BusinessException.class)
-                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_PASSWORD);
+                    .hasFieldOrPropertyWithValue("errorCode", ErrorCode.INVALID_CREDENTIALS);
         }
     }
 }

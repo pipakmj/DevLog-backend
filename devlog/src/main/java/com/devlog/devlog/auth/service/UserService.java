@@ -27,6 +27,7 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
+    private final LoginSessions sessions;
     private final EmailCodeService emailCodes;
     private final StringRedisTemplate redisTemplate;
     private static final String RESET_TOKEN_PREFIX = "devlog:password-reset:";
@@ -72,23 +73,22 @@ public class UserService {
 
     public UserEntity signIn(SignInRequest request) {
         UserEntity user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
 
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new BusinessException(ErrorCode.INVALID_PASSWORD);
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
         return user;
     }
 
     public void forgotPassword(String email) {
-        UserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        emailCodes.send(user.getEmail(), Purpose.PASSWORD_RESET);
+        userRepository.findByEmail(email)
+                .ifPresent(user -> emailCodes.send(user.getEmail(), Purpose.PASSWORD_RESET));
     }
 
     public String validateCode(String email, String code) {
         UserEntity user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_EMAIL_CODE));
         emailCodes.verify(user.getEmail(), code, Purpose.PASSWORD_RESET);
         String token = UUID.randomUUID().toString();
         redisTemplate.opsForValue().set(RESET_TOKEN_PREFIX + token, user.getEmail(), 10, TimeUnit.MINUTES);
@@ -105,29 +105,26 @@ public class UserService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
+        sessions.revoke(user.getEmail());
     }
 
     public void signOut(String email) {
-        redisTemplate.delete("RT:" + email);
+        sessions.revoke(email);
     }
 
     public void saveRefreshToken(String email, String refreshToken) {
-        redisTemplate.opsForValue().set("RT:" + email, refreshToken, 14, TimeUnit.DAYS);
+        sessions.save(email, refreshToken);
     }
 
     public String refreshAccessToken(String refreshToken) {
-        if (!jwtTokenProvider.validateToken(refreshToken)) {
-            throw new BusinessException(ErrorCode.INVALID_TOKEN);
-        }
-        String useremail = jwtTokenProvider.getUserId(refreshToken);
-        if (useremail == null) {
-            throw new BusinessException(ErrorCode.INVALID_TOKEN);
-        }
-        String savedRefreshToken = redisTemplate.opsForValue().get("RT:" + useremail);
-        if (savedRefreshToken == null || !savedRefreshToken.equals(refreshToken)) {
+        String email = jwtTokenProvider.readRefreshSubject(refreshToken)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
+        if (!sessions.isCurrent(email, LoginSessions.id(refreshToken))) {
             throw new BusinessException(ErrorCode.EXPIRED_TOKEN);
         }
-        return jwtTokenProvider.createAccessToken(useremail);
+        UserEntity user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
+        return jwtTokenProvider.createAccessToken(user, refreshToken);
     }
 
     @Transactional(readOnly = true)

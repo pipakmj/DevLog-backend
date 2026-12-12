@@ -39,6 +39,20 @@ class AuthEmailControllerTest {
     }
 
     @Test
+    void recipientsCanBeSentInTheFormBodyWithoutQueryParameters() throws Exception {
+        String email = "dev+check@example.org";
+        for (String path : new String[] {"/auth/signup/send-code", "/auth/password/forgot"}) {
+            mvc.perform(post(path).contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                            .formField("email", email))
+                    .andExpect(status().isOk())
+                    .andExpect(result -> org.assertj.core.api.Assertions.assertThat(
+                            result.getRequest().getQueryString()).isNull());
+        }
+        verify(users).signUpSendCode(email);
+        verify(users).forgotPassword(email);
+    }
+
+    @Test
     void providerRejectionIsNotASuccessResponse() throws Exception {
         doThrow(new BusinessException(ErrorCode.EMAIL_UNAVAILABLE))
                 .when(users).signUpSendCode("user@example.org");

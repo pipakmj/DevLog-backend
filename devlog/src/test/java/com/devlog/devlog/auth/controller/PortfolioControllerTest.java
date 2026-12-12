@@ -5,6 +5,7 @@ import com.devlog.devlog.auth.service.PortfolioService;
 import com.devlog.devlog.global.common.RateLimitService;
 import com.devlog.devlog.global.common.UsageLimitResponse;
 import com.devlog.devlog.global.config.SecurityConfig;
+import com.devlog.devlog.auth.service.LoginSessions;
 import com.devlog.devlog.global.provider.JwtTokenProvider;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -35,6 +36,9 @@ public class PortfolioControllerTest {
     private RateLimitService rateLimitService;
     @MockitoBean
     private JwtTokenProvider jwtTokenProvider;
+
+    @MockitoBean
+    private LoginSessions loginSessions;
 
     @Test
     @WithMockUser(username = "user@test.com")

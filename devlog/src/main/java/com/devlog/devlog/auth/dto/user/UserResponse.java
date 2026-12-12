@@ -18,7 +18,6 @@ public class UserResponse {
     private String github_url;
     private String role;
     private String accessToken;
-    private String refreshToken;
 
     public static UserResponse from(String email, String nickname) {
         return UserResponse.builder()
@@ -29,6 +28,7 @@ public class UserResponse {
 
     public static UserResponse loginSuccess(UserEntity user, String accessToken) {
         return UserResponse.builder()
+                .id(user.getId())
                 .email(user.getEmail())
                 .nickname(user.getNickname())
                 .role(user.getRole().name())
