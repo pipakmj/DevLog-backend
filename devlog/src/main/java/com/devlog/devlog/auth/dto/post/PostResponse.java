@@ -5,6 +5,7 @@ import com.devlog.devlog.auth.entity.TagEntity;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -20,6 +21,10 @@ public class PostResponse {
     private List<String> tags;
     private int views;
     private String projectName;
+
+    public PostResponse(Long id, String title, String author, LocalDateTime date, int views, String projectName) {
+        this(id, title, author, date, new ArrayList<>(), views, projectName);
+    }
 
     public static PostResponse from(PostEntity post) {
         return PostResponse.builder()

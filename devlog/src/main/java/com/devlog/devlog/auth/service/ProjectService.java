@@ -15,13 +15,11 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Slice;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -31,38 +29,31 @@ public class ProjectService {
     private final PostRepository postRepository;
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "projectAllList", key = "#pageable.pageNumber")
+    @Cacheable("projectAllList")
     public CustomSliceResponse<ProjectResponse> getAllProjects(Pageable pageable) {
-        Slice<ProjectResponse> slice = projectRepository.findAll(pageable).map(ProjectResponse::getUserProjectResponse);
-        return new CustomSliceResponse<>(slice);
+        return new CustomSliceResponse<>(projectRepository.findSummaries(pageable));
     }
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "projectUserList", key = "#userEmail+#pageable.pageNumber")
+    @Cacheable("projectUserList")
     public CustomSliceResponse<ProjectResponse> getUserProjects(String userEmail, Pageable pageable) {
         UserEntity user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        Slice<ProjectResponse> sice = projectRepository.findByUserEntityId(user.getId(), pageable)
-                .map(ProjectResponse::getUserProjectResponse);
-        return new CustomSliceResponse<>(sice);
+        return new CustomSliceResponse<>(projectRepository.findSummariesByUserId(user.getId(), pageable));
     }
 
     @Transactional(readOnly = true)
     public List<ProjectResponse> getUserProjectsToPost(String userEmail) {
         UserEntity user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        return projectRepository.findByUserEntityId(user.getId())
-                .stream()
-                .map(ProjectResponse::getUserProjectResponse)
-                .collect(Collectors.toList());
+        return projectRepository.findSummariesByUserId(user.getId());
     }
 
     @Transactional(readOnly = true)
     @Cacheable(value = "projectDetail", key = "#id")
     public ProjectResponse getDetailProject(Long id) {
-        ProjectEntity project = projectRepository.findById(id)
+        return projectRepository.findSummaryById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PROJECT_NOT_FOUND));
-        return ProjectResponse.getUserProjectResponse(project);
     }
 
     @Transactional
@@ -99,7 +90,8 @@ public class ProjectService {
     @Caching(evict = {
             @CacheEvict(value = "projectAllList", allEntries = true),
             @CacheEvict(value = "projectUserList", allEntries = true),
-            @CacheEvict(value = "projectDetail", key = "#projectId")
+            @CacheEvict(value = "projectDetail", key = "#projectId"),
+            @CacheEvict(value = {"postList", "postDetail"}, allEntries = true, condition = "#request.title != null")
     })
     public ProjectResponse updateProject(Long projectId, String userEmail, ProjectRequest request) {
         ProjectEntity project = projectRepository.findById(projectId)

@@ -29,6 +29,8 @@ public class ProjectController {
     private final ProjectService projectService;
     private final ProjectRepository projectRepository;
 
+    @Operation(summary = "프로젝트 목록 조회",
+            description = "페이지 번호, 크기, 정렬에 따라 프로젝트를 반환합니다. 다음 페이지 유무는 hasNext로 확인합니다.")
     @GetMapping("/all")
     public ResponseEntity<ApiResponse<CustomSliceResponse<ProjectResponse>>> getAllProjects(
             @PageableDefault(size = 9, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {

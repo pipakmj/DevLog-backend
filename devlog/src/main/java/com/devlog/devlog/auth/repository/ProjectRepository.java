@@ -1,5 +1,6 @@
 package com.devlog.devlog.auth.repository;
 
+import com.devlog.devlog.auth.dto.project.ProjectResponse;
 import com.devlog.devlog.auth.entity.ProjectEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -10,13 +11,29 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ProjectRepository extends JpaRepository<ProjectEntity, Long> {
-    // ProjectService 용 (무한스크롤)
-    Slice<ProjectEntity> findByUserEntityId(int userId, Pageable pageable);
+    // 목록에는 소유자 ID만 필요하다. 사용자와 포트폴리오 전체를 로드하지 않는다.
+    String SUMMARY = """
+            select new com.devlog.devlog.auth.dto.project.ProjectResponse(
+                p.id, p.userEntity.id, p.title, p.description, p.demoUrl, p.githubUrl,
+                p.techStack, p.myRole, p.thumbnail, p.createdAt)
+            from ProjectEntity p
+            """;
 
-    List<ProjectEntity> findByUserEntityId(int userId);
+    @Query(SUMMARY)
+    Slice<ProjectResponse> findSummaries(Pageable pageable);
+
+    @Query(SUMMARY + "where p.userEntity.id = :userId")
+    Slice<ProjectResponse> findSummariesByUserId(@Param("userId") int userId, Pageable pageable);
+
+    @Query(SUMMARY + "where p.userEntity.id = :userId")
+    List<ProjectResponse> findSummariesByUserId(@Param("userId") int userId);
+
+    @Query(SUMMARY + "where p.id = :id")
+    Optional<ProjectResponse> findSummaryById(@Param("id") Long id);
 
     // PortfolioBuilderService 용 (전체 페이지 수 포함)
     @Query("SELECT p FROM ProjectEntity p WHERE p.userEntity.id = :userId")

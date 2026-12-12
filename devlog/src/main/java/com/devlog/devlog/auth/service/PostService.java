@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -36,32 +37,41 @@ public class PostService {
     private final StringRedisTemplate redisTemplate;
 
     @Transactional(readOnly = true)
-    @Cacheable(value = "postList", key = "#pageable.pageNumber")
+    @Cacheable("postList")
     public CustomPageResponse<PostResponse> getAllPosts(Pageable pageable) {
-        Page<PostResponse> page = postRepository.findAll(pageable).map(PostResponse::from);
+        Page<PostResponse> page = postRepository.findSummaries(pageable);
+        // 태그를 조인하기 전에 DB에서 페이지를 잘라 글이 중복되거나 누락되지 않도록 한다.
+        if (page.hasContent()) {
+            Map<Long, List<String>> tags = page.stream()
+                    .collect(Collectors.toMap(PostResponse::getId, PostResponse::getTags));
+            for (var tag : postRepository.findTagsByPostIds(tags.keySet())) {
+                tags.get(tag.getPostId()).add(tag.getName());
+            }
+        }
         return new CustomPageResponse<>(page);
     }
 
     @Transactional(readOnly = true)
     @Cacheable(value = "postDetail", key = "#postId")
     public PostDetailResponse getDetailPost(Long postId) {
-        return postRepository.findById(postId)
-                .map(PostDetailResponse::from)
+        PostDetailResponse detail = postRepository.findDetailedById(postId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.POST_NOT_FOUND));
+        postRepository.findTagsByPostIds(List.of(postId)).forEach(tag -> detail.getTags().add(tag.getName()));
+        return detail;
     }
 
     @Transactional
-    public void updatePostViewCount(Long postId, String clientIp) {
+    @CacheEvict(value = "postDetail", key = "#postId", condition = "#result != null")
+    public Integer updatePostViewCount(Long postId, String clientIp) {
         String viewKey = "post_view:" + postId + ":" + clientIp;
-        String isViewed = redisTemplate.opsForValue().get(viewKey);
-        if (isViewed != null) {
-            return;
+        if (!Boolean.TRUE.equals(redisTemplate.opsForValue().setIfAbsent(viewKey, "viewed", 24, TimeUnit.HOURS))) {
+            return null;
         }
-        redisTemplate.opsForValue().set(viewKey, "viewed", 24, TimeUnit.HOURS);
-        PostEntity postEntity = postRepository.findById(postId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.POST_NOT_FOUND));
-        int updatedViews = postEntity.getViews() + 1;
-        postEntity.setViews(updatedViews);
+        if (postRepository.incrementViews(postId) == 0) {
+            redisTemplate.delete(viewKey);
+            throw new BusinessException(ErrorCode.POST_NOT_FOUND);
+        }
+        return postRepository.findViewCount(postId);
     }
 
     @Transactional
