@@ -9,6 +9,7 @@ import com.devlog.devlog.global.common.ApiResponse;
 import com.devlog.devlog.global.common.CustomSliceResponse;
 import com.devlog.devlog.global.exception.BusinessException;
 import com.devlog.devlog.global.exception.ErrorCode;
+import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Pageable;
@@ -76,6 +77,8 @@ public class ProjectController {
         return ResponseEntity.ok(ApiResponse.success("프로젝트가 성공적으로 수정되었습니다.", project));
     }
 
+    @Operation(summary = "프로젝트 삭제",
+            description = "소유자만 삭제할 수 있습니다. TIL은 프로젝트 연결만 해제되며 댓글, 좋아요, 태그는 유지됩니다. 연결된 포트폴리오는 함께 삭제됩니다.")
     @DeleteMapping("/{id}")
     public ResponseEntity<ApiResponse<Void>> deleteProject(
             Authentication authentication,

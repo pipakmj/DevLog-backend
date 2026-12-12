@@ -4,6 +4,7 @@ import com.devlog.devlog.auth.dto.project.ProjectRequest;
 import com.devlog.devlog.auth.dto.project.ProjectResponse;
 import com.devlog.devlog.auth.entity.ProjectEntity;
 import com.devlog.devlog.auth.entity.UserEntity;
+import com.devlog.devlog.auth.repository.PostRepository;
 import com.devlog.devlog.auth.repository.ProjectRepository;
 import com.devlog.devlog.auth.repository.UserRepository;
 import com.devlog.devlog.global.common.CustomSliceResponse;
@@ -27,6 +28,7 @@ import java.util.stream.Collectors;
 public class ProjectService {
     private final UserRepository userRepository;
     private final ProjectRepository projectRepository;
+    private final PostRepository postRepository;
 
     @Transactional(readOnly = true)
     @Cacheable(value = "projectAllList", key = "#pageable.pageNumber")
@@ -133,7 +135,8 @@ public class ProjectService {
     @Caching(evict = {
             @CacheEvict(value = "projectAllList", allEntries = true),
             @CacheEvict(value = "projectUserList", allEntries = true),
-            @CacheEvict(value = "projectDetail", key = "#projectId")
+            @CacheEvict(value = "projectDetail", key = "#projectId"),
+            @CacheEvict(value = {"postList", "postDetail"}, allEntries = true)
     })
     public void deleteProject(Long projectId, String userEmail) {
         ProjectEntity project = projectRepository.findById(projectId)
@@ -143,6 +146,8 @@ public class ProjectService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED_PROJECT_ACCESS);
         }
 
+        // 기존 CASCADE 제약이 남아 있는 DB에서도 글을 보존한다.
+        postRepository.detachFromProject(projectId);
         projectRepository.delete(project);
     }
 }
