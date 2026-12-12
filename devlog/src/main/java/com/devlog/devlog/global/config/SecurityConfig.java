@@ -48,7 +48,8 @@ public class SecurityConfig {
                                         .requestMatchers(HttpMethod.POST, "/auth/signin", "/auth/refresh", "/auth/signup",
                                                 "/auth/signup/send-code", "/auth/signup/verify-code",
                                                 "/auth/password/forgot", "/auth/password/code", "/auth/password/reset").permitAll()
-                                        .requestMatchers(HttpMethod.GET, "/health", "/v3/api-docs/**", "/scalar/**").permitAll()
+                                        .requestMatchers(HttpMethod.GET, "/health", "/health/ready",
+                                                "/v3/api-docs/**", "/scalar/**").permitAll()
                                         .requestMatchers("/api/project/mine", "/api/project/mine/**").authenticated()
                                         .requestMatchers(HttpMethod.GET, "/api/project/all", "/api/project/{id:[0-9]+}",
                                                 "/api/posts", "/api/posts/{postId:[0-9]+}",

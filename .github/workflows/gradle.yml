@@ -42,6 +42,8 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon build
+      - name: Test availability checks without network access
+        run: python3 -B ../.github/scripts/test_monitor.py
       - name: Verify Redis integration tests ran
         shell: python
         run: |

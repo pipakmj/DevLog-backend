@@ -53,6 +53,14 @@ class SessionSecurityTest {
     private final Map<String, String> storage = new HashMap<>();
     private ValueOperations<String, String> values;
 
+    @Test
+    void anonymousHealthChecksDoNotRequireAUserSession() throws Exception {
+        mvc.perform(get("/health")).andExpect(status().isOk()).andExpect(content().string("OK"));
+        // Redis is mocked in this suite and returns no PONG.
+        mvc.perform(get("/health/ready")).andExpect(status().isServiceUnavailable())
+                .andExpect(content().string("UNAVAILABLE"));
+    }
+
     static CacheManager cacheManager() {
         return new ConcurrentMapCacheManager();
     }
