@@ -24,6 +24,22 @@ public interface PostRepository extends JpaRepository<PostEntity, Long> {
             """, countQuery = "select count(p) from PostEntity p")
     Page<PostResponse> findSummaries(Pageable pageable);
 
+    interface PortfolioPost {
+        Long getId();
+        String getTitle();
+        String getExcerpt();
+    }
+
+    // A bounded projection for drafting. Do not fetch comments or increment the detail view count.
+    @Query("""
+            select p.id as id, p.title as title, substring(p.content, 1, 2000) as excerpt
+            from PostEntity p
+            where p.project.id = :projectId and p.user.id = :userId
+            order by p.created_at desc, p.id desc
+            """)
+    List<PortfolioPost> findPortfolioPosts(@Param("projectId") Long projectId,
+                                           @Param("userId") int userId, Pageable page);
+
     interface PostTag {
         Long getPostId();
         String getName();
