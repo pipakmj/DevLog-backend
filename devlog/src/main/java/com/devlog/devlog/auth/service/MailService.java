@@ -1,73 +1,99 @@
 package com.devlog.devlog.auth.service;
 
-import com.sendgrid.Method;
-import com.sendgrid.Request;
-import com.sendgrid.Response;
-import com.sendgrid.SendGrid;
-import com.sendgrid.helpers.mail.Mail;
-import com.sendgrid.helpers.mail.objects.Content;
-import com.sendgrid.helpers.mail.objects.Email;
-import lombok.RequiredArgsConstructor;
+import com.devlog.devlog.global.exception.BusinessException;
+import com.devlog.devlog.global.exception.ErrorCode;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.scheduling.annotation.Async;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 
-import java.io.IOException;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class MailService {
-    @Value("${SENDGRID_API_KEY}")
-    private String sendGridApiKey;
+    private static final String ENDPOINT = "https://api.brevo.com/v3/smtp/email";
+    private final RestClient brevoClient;
+    private final String apiKey;
+    private final String sender;
 
-    @Value("${SENDGRID_SENDER_EMAIL}")
-    private String senderEmail;
+    public enum Purpose {
+        SIGNUP("회원가입", Duration.ofMinutes(5)),
+        PASSWORD_RESET("비밀번호 재설정", Duration.ofMinutes(10));
 
-    @Async
-    public void send(String email, String code) {
-        Email from = new Email(senderEmail);
-        String subject = "[DevLog] 이메일 인증을 위한 이메일 인증 코드 안내";
-        Email to = new Email(email);
-        String htmlContent = """
-                <div style="font-family: 'Apple SD Gothic Neo', 'sans-serif'; width: 100%%; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f9f9f9;">
-                    <div style="background-color: #ffffff; padding: 40px; border-radius: 8px; border: 1px solid #eeeeee; text-align: center;">
-                        <h1 style="color: #1f7af0; font-size: 40px; font-weight: 800; margin-bottom: 12px;">DevLog</h1>
-                        <h2 style="color: #333333; margin-bottom: 20px;">비밀번호 재설정 인증</h2>
-                        <p style="color: #666666; font-size: 16px; line-height: 1.5; margin-bottom: 30px;">
-                            안녕하세요!<br/>
-                            DevLog 인증 코드입니다.<br/>
-                            아래의 6자리 숫자를 진행 중인 화면에 입력해 주세요.
-                        </p>
+        final String label;
+        final Duration lifetime;
 
-                        <!-- 인증 코드 강조 박스 -->
-                        <div style="background-color: #f4f6f8; padding: 20px; border-radius: 8px; margin-bottom: 30px;">
-                            <span style="font-size: 32px; font-weight: bold; color: #0056b3; letter-spacing: 8px;">%s</span>
-                        </div>
+        Purpose(String label, Duration lifetime) {
+            this.label = label;
+            this.lifetime = lifetime;
+        }
+    }
 
-                        <p style="color: #999999; font-size: 12px;">
-                            본 인증 코드는 앞서 안내드린 대로 10분간 유효합니다.<br/>
-                            본인이 요청하지 않은 경우 이 메일을 무시해 주세요.
-                        </p>
-                    </div>
-                </div>
-                """
-                .formatted(code);
-        Content content = new Content("text/html", htmlContent);
-        Mail mail = new Mail(from, subject, to, content);
-        SendGrid sg = new SendGrid(sendGridApiKey);
-        Request request = new Request();
+    public MailService(RestClient brevoClient,
+                       @Value("${devlog.mail.api-key}") String apiKey,
+                       @Value("${devlog.mail.sender}") String sender) {
+        this.brevoClient = brevoClient;
+        this.apiKey = apiKey.strip();
+        this.sender = sender.strip();
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    private record Receipt(String messageId) {}
+
+    public void send(String email, String code, Purpose purpose) {
+        if (apiKey.isBlank() || sender.isBlank()) {
+            throw new BusinessException(ErrorCode.EMAIL_UNAVAILABLE);
+        }
+
+        String text = """
+                DevLog %s 인증 코드
+
+                %s
+
+                %d분 안에 화면에 이 코드를 입력해 주세요.
+                코드를 다른 사람에게 알려주지 마세요.
+                직접 요청하지 않으셨다면 이 메일을 무시해 주세요.
+                """.formatted(purpose.label, code, purpose.lifetime.toMinutes());
+
+        var body = Map.of(
+                "sender", Map.of("name", "DevLog", "email", sender),
+                "to", List.of(Map.of("email", email)),
+                "subject", "[DevLog] " + purpose.label + " 인증 코드",
+                "textContent", text
+        );
+
         try {
-            request.setMethod(Method.POST);
-            request.setEndpoint("mail/send");
-            request.setBody(mail.build());
-
-            Response response = sg.api(request);
-            log.info("{} 로 인증코드 이메일 전송 완료 (응답코드: {})", email, response.getStatusCode());
-        } catch (IOException e) {
-            log.error("이메일 발송 중 오류가 발생했습니다: {}", e.getMessage());
-            throw new RuntimeException("이메일 발송 실패", e);
+            var response = brevoClient.post().uri(ENDPOINT)
+                    .header("api-key", apiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .body(body)
+                    .retrieve()
+                    .toEntity(Receipt.class);
+            Receipt receipt = response.getBody();
+            if (response.getStatusCode() != HttpStatus.CREATED
+                    || receipt == null || !StringUtils.hasText(receipt.messageId())) {
+                throw new BusinessException(ErrorCode.EMAIL_UNAVAILABLE);
+            }
+        } catch (RestClientResponseException ex) {
+            // Never log a provider response body, the recipient, credentials or the code.
+            log.warn("Brevo rejected a verification request (HTTP {})", ex.getStatusCode().value());
+            if (ex.getStatusCode().value() == 429) {
+                throw new BusinessException(ErrorCode.EMAIL_LIMIT);
+            }
+            throw new BusinessException(ErrorCode.EMAIL_UNAVAILABLE);
+        } catch (RestClientException ex) {
+            log.warn("Brevo verification request failed ({})", ex.getClass().getSimpleName());
+            throw new BusinessException(ErrorCode.EMAIL_UNAVAILABLE);
         }
     }
 }

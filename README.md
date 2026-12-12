@@ -21,11 +21,29 @@ DevLog는 개발자가 자신의 프로젝트를 관리하고, 블로그 포스�
 - **Spring Security**
 ### Database & Storage
 - **MySQL 8.0**
-- **Redis** (Refresh Token 관리 예정)
+- **Redis** (리프레시 토큰, 인증 코드, 발송 한도와 캐시 관리)
 ### AI & API Integration
 - **Google Gemini API** (v2.5 Flash 모델)
 - **GitHub REST API**
+- **Brevo** (회원가입 및 비밀번호 재설정 메일)
 ### Tools
 - **Gradle**
 - **Lombok**
 - **Postman** (API 검증)
+
+## 인증 메일 설정
+
+백엔드는 [Brevo 트랜잭션 메일 API](https://developers.brevo.com/reference/send-transac-email)를 HTTPS로 호출한다. 발신자를 인증한 뒤 다음 두 값을 배포 환경의 비밀 설정에 등록한다.
+
+| 환경변수 | 설정 값 |
+|---|---|
+| `BREVO_API_KEY` | [Transactional email 권한](https://help.brevo.com/hc/en-us/articles/40158277171474-About-API-key-permissions)을 All로 설정한 일반 API 키 |
+| `BREVO_SENDER_EMAIL` | 같은 계정에서 인증한 발신 이메일 주소 |
+
+발송 요청이 접수되어 메시지 ID가 반환되어야 인증 코드를 저장한다. 메일함 도착까지는 시간이 걸릴 수 있다. 발송 설정이 없거나 요청이 거절되면 오류를 반환한다. 기존 계정 로그인에는 메일 설정이 필요 없다.
+
+회원가입 코드는 5분, 비밀번호 재설정 코드는 10분 동안 유효하다. 코드를 사용하거나 5회 잘못 입력하면 폐기한다. 배포 전 발급한 인증 코드와 비밀번호 재설정 토큰은 다시 요청해야 한다.
+
+수신 주소당 60초에 한 번, 두 기능을 합쳐 최근 24시간에 최대 300회까지 발송을 시도한다. 타임아웃 시 중복 발송을 피하기 위해 자동으로 재시도하지 않는다. 같은 Brevo 계정에서 별도로 보낸 메일도 [무료 한도](https://help.brevo.com/hc/en-us/articles/208580669-FAQs-What-are-the-limits-of-the-Free-plan)에 포함될 수 있다.
+
+로컬에서는 `devlog` 폴더에서 `./gradlew test`를 실행한다. Redis 통합 테스트를 포함하려면 별도 테스트용 Redis를 로컬에서 실행하고 `DEVLOG_TEST_REDIS_PORT`에 포트를 지정한다. CI는 격리된 Redis를 사용하며 실제 이메일을 보내지 않는다.

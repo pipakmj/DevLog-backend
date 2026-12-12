@@ -3,13 +3,10 @@ package com.devlog.devlog.auth.service;
 import com.devlog.devlog.auth.UserRole;
 import com.devlog.devlog.auth.dto.auth.SignInRequest;
 import com.devlog.devlog.auth.dto.auth.SignUpRequest;
-import com.devlog.devlog.auth.dto.auth.ValificationCodeRequest;
 import com.devlog.devlog.auth.dto.user.UpdateUserInfoRequest;
-import com.devlog.devlog.auth.entity.RefreshTokenEntity;
 import com.devlog.devlog.auth.entity.UserEntity;
-import com.devlog.devlog.auth.repository.RefreshTokenRepository;
 import com.devlog.devlog.auth.repository.UserRepository;
-import com.devlog.devlog.global.common.ValificationCodeGenerator;
+import com.devlog.devlog.auth.service.MailService.Purpose;
 import com.devlog.devlog.global.exception.BusinessException;
 import com.devlog.devlog.global.exception.ErrorCode;
 import com.devlog.devlog.global.provider.JwtTokenProvider;
@@ -28,12 +25,11 @@ import java.util.concurrent.TimeUnit;
 public class UserService {
 
     private final UserRepository userRepository;
-    private final RefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider jwtTokenProvider;
-    private final ValificationCodeGenerator valificationCodeGenerator;
-    private final MailService mailService;
+    private final EmailCodeService emailCodes;
     private final StringRedisTemplate redisTemplate;
+    private static final String RESET_TOKEN_PREFIX = "devlog:password-reset:";
 
     @Transactional
     public void signUp(SignUpRequest request) {
@@ -43,7 +39,7 @@ public class UserService {
 
         String verified = redisTemplate.opsForValue().get(request.getEmail() + "_VERIFIED");
         if (!"true".equals(verified)) {
-            throw new RuntimeException("이메일 인증이 완료되지 않았습니다."); // 필요시 ErrorCode 추가
+            throw new BusinessException(ErrorCode.EMAIL_NOT_VERIFIED);
         }
 
         UserEntity user = UserEntity.builder()
@@ -65,20 +61,13 @@ public class UserService {
         if (userRepository.existsByEmail(email)) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
-        String code = valificationCodeGenerator.generate();
-        redisTemplate.opsForValue().set(email, code, 10, TimeUnit.MINUTES);
-        mailService.send(email, code);
+        emailCodes.send(email, Purpose.SIGNUP);
     }
 
     public Boolean signUpVerifyCode(String email, String code) {
-        String savedCode = redisTemplate.opsForValue().get(email);
-        if (savedCode != null && savedCode.equals(code)) {
-            redisTemplate.delete(email);
-            // 30분 동안 회원가입을 완료할 수 있도록 세팅
-            redisTemplate.opsForValue().set(email + "_VERIFIED", "true", 30, TimeUnit.MINUTES);
-            return true;
-        }
-        return false;
+        emailCodes.verify(email, code, Purpose.SIGNUP);
+        redisTemplate.opsForValue().set(email + "_VERIFIED", "true", 30, TimeUnit.MINUTES);
+        return true;
     }
 
     public UserEntity signIn(SignInRequest request) {
@@ -92,29 +81,23 @@ public class UserService {
     }
 
     public void forgotPassword(String email) {
-        userRepository.findByEmail(email)
+        UserEntity user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        String code = valificationCodeGenerator.generate();
-        redisTemplate.opsForValue().set(email, code, 10, TimeUnit.MINUTES);
-        mailService.send(email, code);
+        emailCodes.send(user.getEmail(), Purpose.PASSWORD_RESET);
     }
 
     public String validateCode(String email, String code) {
-        userRepository.findByEmail(email)
+        UserEntity user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        String savedCode = redisTemplate.opsForValue().get(email);
-        if (savedCode != null && savedCode.equals(code)) {
-            redisTemplate.delete(email);
-            String token = UUID.randomUUID().toString();
-            redisTemplate.opsForValue().set(token, email, 10, TimeUnit.MINUTES);
-            return token;
-        }
-        return "";
+        emailCodes.verify(user.getEmail(), code, Purpose.PASSWORD_RESET);
+        String token = UUID.randomUUID().toString();
+        redisTemplate.opsForValue().set(RESET_TOKEN_PREFIX + token, user.getEmail(), 10, TimeUnit.MINUTES);
+        return token;
     }
 
     @Transactional
     public void resetPassword(String token, String newPassword) {
-        String email = redisTemplate.opsForValue().get(token);
+        String email = redisTemplate.opsForValue().getAndDelete(RESET_TOKEN_PREFIX + token);
         if (email == null) {
             throw new BusinessException(ErrorCode.INVALID_TOKEN);
         }
@@ -122,7 +105,6 @@ public class UserService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         user.setPassword(passwordEncoder.encode(newPassword));
         userRepository.save(user);
-        redisTemplate.delete(token);
     }
 
     public void signOut(String email) {

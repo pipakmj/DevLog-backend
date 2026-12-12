@@ -9,6 +9,11 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379/tcp
     
     defaults:
       run:
@@ -29,5 +34,6 @@ jobs:
 
     - name: Build
       env:
-        REDIS_URL: ${{ secrets.REDIS_URL }}
+        DEVLOG_TEST_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
+        REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}
       run: ./gradlew build

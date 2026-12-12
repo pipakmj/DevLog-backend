@@ -13,6 +13,12 @@ public enum ErrorCode {
     DUPLICATE_EMAIL(HttpStatus.BAD_REQUEST, "AUTH-003", "이미 존재하는 이메일입니다."),
     INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH-004", "잘못된 토큰입니다."),
     EXPIRED_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH-005", "만료된 토큰입니다."),
+    INVALID_EMAIL(HttpStatus.BAD_REQUEST, "AUTH-008", "유효한 이메일 주소를 입력해 주세요."),
+    INVALID_EMAIL_CODE(HttpStatus.BAD_REQUEST, "AUTH-009", "인증 코드가 올바르지 않거나 만료되었습니다."),
+    EMAIL_NOT_VERIFIED(HttpStatus.BAD_REQUEST, "AUTH-010", "이메일 인증이 완료되지 않았습니다."),
+    EMAIL_COOLDOWN(HttpStatus.TOO_MANY_REQUESTS, "MAIL-001", "인증 메일은 1분에 한 번 요청할 수 있습니다."),
+    EMAIL_LIMIT(HttpStatus.TOO_MANY_REQUESTS, "MAIL-002", "인증 메일 발송 한도에 도달했습니다. 나중에 다시 시도해 주세요."),
+    EMAIL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "MAIL-003", "지금은 인증 메일을 발송할 수 없습니다. 잠시 후 다시 시도해 주세요."),
 
     // Project
     PROJECT_NOT_FOUND(HttpStatus.NOT_FOUND, "PROJECT-001", "프로젝트를 찾을 수 없습니다."),

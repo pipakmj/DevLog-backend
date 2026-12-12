@@ -14,12 +14,16 @@ import com.devlog.devlog.global.provider.JwtTokenProvider;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 import java.util.Map;
 
@@ -31,6 +35,13 @@ public class AuthController {
     private final UserService userService;
     private final JwtTokenProvider jwtTokenProvider;
 
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ApiResponse<String>> invalidEmail() {
+        ErrorCode error = ErrorCode.INVALID_EMAIL;
+        return ResponseEntity.status(error.getHttpStatus())
+                .body(ApiResponse.error(error.getMessage(), error.getCode()));
+    }
+
     @PostMapping("/signup")
     public ResponseEntity<ApiResponse<UserResponse>> signUp(@RequestBody @Valid SignUpRequest request) {
         userService.signUp(request);
@@ -40,13 +51,14 @@ public class AuthController {
     }
 
     @PostMapping("/signup/send-code")
-    public ResponseEntity<ApiResponse<Void>> signUpSendCode(@RequestParam String email) {
+    public ResponseEntity<ApiResponse<Void>> signUpSendCode(
+            @RequestParam(defaultValue = "") @NotBlank @Email @Size(max = 254) String email) {
         userService.signUpSendCode(email);
         return ResponseEntity.ok(ApiResponse.success("인증번호가 성공적으로 전송되었습니다."));
     }
 
     @PostMapping("/signup/verify-code")
-    public ResponseEntity<ApiResponse<Boolean>> signUpVerifyCode(@RequestBody ValificationCodeRequest request) {
+    public ResponseEntity<ApiResponse<Boolean>> signUpVerifyCode(@RequestBody @Valid ValificationCodeRequest request) {
         String email = request.getEmail();
         String code = request.getCode();
         return ResponseEntity.ok(ApiResponse.success("인증이 성공적으로 완료되었습니다.", userService.signUpVerifyCode(email, code)));
@@ -107,9 +119,10 @@ public class AuthController {
     }
 
     @PostMapping("/password/forgot")
-    public ResponseEntity<ApiResponse<Void>> forgotPassword(@RequestParam String email) {
+    public ResponseEntity<ApiResponse<Void>> forgotPassword(
+            @RequestParam(defaultValue = "") @NotBlank @Email @Size(max = 254) String email) {
         userService.forgotPassword(email);
-        return ResponseEntity.ok(ApiResponse.success("비밀번호 찾기가 성공적으로 완료되었습니다."));
+        return ResponseEntity.ok(ApiResponse.success("비밀번호 재설정 인증 메일 발송을 요청했습니다."));
     }
 
     @PostMapping("/password/code")
@@ -120,7 +133,7 @@ public class AuthController {
     }
 
     @PostMapping("/password/reset")
-    public ResponseEntity<ApiResponse<Void>> resetPassword(@RequestBody ResetPasswordRequest request) {
+    public ResponseEntity<ApiResponse<Void>> resetPassword(@RequestBody @Valid ResetPasswordRequest request) {
         String token = request.getToken();
         String newPassword = request.getNewPassword();
         userService.resetPassword(token, newPassword);
