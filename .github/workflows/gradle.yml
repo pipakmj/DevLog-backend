@@ -1,39 +1,55 @@
-﻿name: Java CI with Gradle
+name: Java CI with Gradle
 
 on:
   push:
-    branches: [ "main", "dev" ]
+    branches: [main, dev, deploy]
   pull_request:
-    branches: [ "main", "dev" ]
+    branches: [main, dev, deploy]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: DevLog backend
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     services:
       redis:
         image: redis:7-alpine
         ports:
           - 6379/tcp
-    
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s
+          --health-timeout 3s --health-retries 10
     defaults:
       run:
-        working-directory: ./devlog
-
+        working-directory: devlog
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: gradle
+      - name: Test and build
+        env:
+          DEVLOG_TEST_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
+          REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon build
+      - name: Verify Redis integration tests ran
+        shell: python
+        run: |
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
 
-    - name: Set up JDK 21
-      uses: actions/setup-java@v4
-      with:
-        java-version: '21'
-        distribution: 'temurin'
-        cache: 'gradle'
-
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
-
-    - name: Build
-      env:
-        DEVLOG_TEST_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
-        REDIS_URL: redis://127.0.0.1:${{ job.services.redis.ports['6379'] }}
-      run: ./gradlew build
+          suites = [ET.parse(p).getroot() for p in Path("build/test-results/test").glob("TEST-*.xml")]
+          redis = [s for s in suites if s.get("name").endswith(".EmailCodeRedisTest")]
+          if not redis or any(int(s.get("tests")) == 0 or int(s.get("skipped")) for s in redis):
+              raise SystemExit("Email verification tests must run against the CI Redis service.")
+          print("Tests:", sum(int(s.get("tests")) for s in suites))
