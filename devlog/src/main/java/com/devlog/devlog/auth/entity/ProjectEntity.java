@@ -24,6 +24,13 @@ public class ProjectEntity {
     String demoUrl;
     String githubUrl;
 
+    @Column(name = "additional_github_urls", columnDefinition = "TEXT")
+    String additionalGithubUrls;
+
+    public java.util.List<String> getGithubUrls() {
+        return GitHubRepositories.stored(githubUrl, additionalGithubUrls);
+    }
+
     @Column(columnDefinition = "TEXT")
     String techStack;
 

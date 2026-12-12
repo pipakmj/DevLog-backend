@@ -18,6 +18,7 @@ import java.util.List;
 public class SharedPortfolioResponse {
     private Long id;
     private String projectName;
+    private List<String> githubUrls;
     private String projectPeriod;
     private String teamSize;
     private String primaryRole;

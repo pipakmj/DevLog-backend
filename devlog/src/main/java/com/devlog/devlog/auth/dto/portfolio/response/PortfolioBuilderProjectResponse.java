@@ -16,6 +16,7 @@ import java.util.List;
 public class PortfolioBuilderProjectResponse {
     private Long projectId;
     private String projectName;
+    private List<String> githubUrls;
     private String thumbnailUrl;
     private String githubUrl;
     private String demoUrl;
@@ -24,7 +25,7 @@ public class PortfolioBuilderProjectResponse {
     private Long portfolioId;
 
     public static PortfolioBuilderProjectResponse toResponse(ProjectEntity project) {
-        List<String> techStackList = Arrays.stream(project.getTechStack().split(","))
+        List<String> techStackList = Arrays.stream(project.getTechStack() == null ? new String[0] : project.getTechStack().split(","))
                 .map(String::trim)
                 .toList();
         return PortfolioBuilderProjectResponse.builder()
@@ -32,6 +33,7 @@ public class PortfolioBuilderProjectResponse {
                 .projectName(project.getTitle())
                 .thumbnailUrl(project.getThumbnail())
                 .githubUrl(project.getGithubUrl())
+                .githubUrls(project.getGithubUrls())
                 .demoUrl(project.getDemoUrl())
                 .techStack(techStackList)
                 .hasPortfolio(project.isHasPortfolio())

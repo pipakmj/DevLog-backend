@@ -3,6 +3,7 @@ package com.devlog.devlog.auth.service;
 import com.devlog.devlog.auth.dto.project.ProjectRequest;
 import com.devlog.devlog.auth.dto.project.ProjectResponse;
 import com.devlog.devlog.auth.entity.ProjectEntity;
+import com.devlog.devlog.auth.entity.GitHubRepositories;
 import com.devlog.devlog.auth.entity.UserEntity;
 import com.devlog.devlog.auth.repository.PostRepository;
 import com.devlog.devlog.auth.repository.ProjectRepository;
@@ -74,7 +75,6 @@ public class ProjectService {
                 .title(request.getTitle())
                 .description(request.getDescription())
                 .demoUrl(request.getDemoUrl())
-                .githubUrl(request.getGithubUrl())
                 .techStack(request.getTechStack())
                 .myRole(request.getMyRole())
                 .thumbnail(request.getThumbnail())
@@ -82,6 +82,7 @@ public class ProjectService {
                 .createdAt(LocalDateTime.now())
                 .build();
 
+        GitHubRepositories.apply(project, request.getGithubUrl(), request.getGithubUrls());
         ProjectEntity savedProject = projectRepository.save(project);
         return ProjectResponse.getUserProjectResponse(savedProject);
     }
@@ -111,8 +112,7 @@ public class ProjectService {
             project.setDescription(request.getDescription());
         if (request.getDemoUrl() != null)
             project.setDemoUrl(request.getDemoUrl());
-        if (request.getGithubUrl() != null)
-            project.setGithubUrl(request.getGithubUrl());
+        GitHubRepositories.apply(project, request.getGithubUrl(), request.getGithubUrls());
         if (request.getMyRole() != null)
             project.setMyRole(request.getMyRole());
         if (request.getTechStack() != null)

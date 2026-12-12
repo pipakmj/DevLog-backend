@@ -69,6 +69,7 @@ public class PdfGenerator {
         DateTimeFormatter dateFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd");
         Context context = new Context();
         context.setVariable("projectName", portfolioEntity.getProject().getTitle());
+        context.setVariable("githubUrls", portfolioEntity.getProject().getGithubUrls());
         context.setVariable("generatedAt", portfolioEntity.getUpdatedAt().format(dateFormat));
         context.setVariable("projectPeriod", portfolioEntity.getProjectPeriod());
         context.setVariable("teamSize", portfolioEntity.getTeamSize());

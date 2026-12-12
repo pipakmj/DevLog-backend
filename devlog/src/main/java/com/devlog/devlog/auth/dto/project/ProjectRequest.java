@@ -14,6 +14,7 @@ public class ProjectRequest {
     private String description;
     private String demoUrl;
     private String githubUrl;
+    private java.util.List<String> githubUrls;
     private String techStack;
     private String myRole;
     private String thumbnail;

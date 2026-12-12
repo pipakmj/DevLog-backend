@@ -19,7 +19,7 @@ public interface ProjectRepository extends JpaRepository<ProjectEntity, Long> {
     String SUMMARY = """
             select new com.devlog.devlog.auth.dto.project.ProjectResponse(
                 p.id, p.userEntity.id, p.title, p.description, p.demoUrl, p.githubUrl,
-                p.techStack, p.myRole, p.thumbnail, p.createdAt)
+                p.techStack, p.myRole, p.thumbnail, p.createdAt, p.additionalGithubUrls)
             from ProjectEntity p
             """;
 
