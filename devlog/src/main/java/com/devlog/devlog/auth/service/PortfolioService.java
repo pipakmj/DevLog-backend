@@ -363,50 +363,61 @@ public class PortfolioService {
                 .build();
     }
 
-    @Transactional
-    public SharePortfolioResponse sharePortfolio(
-            String userEmail,
-            Long portfolioId,
-            SharePortfolioRequest request
-    ){
-        UserEntity user = userRepository.findByEmail(userEmail)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-
-        PortfolioEntity portfolioEntity = portfolioRepository.findById(portfolioId)
+    private PortfolioEntity ownedPortfolio(String email, Long portfolioId) {
+        var portfolio = portfolioRepository.findById(portfolioId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PORTFOLIO_NOT_FOUND));
-
-        if(portfolioEntity.getProject().getUserEntity().getId() != user.getId()) {
+        if (!Objects.equals(portfolio.getProject().getUserEntity().getEmail(), email)) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED_PORTFOLIO_ACCESS);
         }
-        portfolioEntity.setPublic(request.isPublic());
-        if (Boolean.TRUE.equals(request.isPublic())) {
-            if(portfolioEntity.getShareToken() == null) {
-                portfolioEntity.setShareToken(
-                        "pf_" + UUID.randomUUID()
-                                .toString()
-                                .replace("-", "")
-                                .substring(0, 8)
-                );
-            }
-        } else {
-            portfolioEntity.setShareToken(null);
-        }
-        portfolioRepository.save(portfolioEntity);
-        String shareUrl = portfolioEntity.getShareToken() == null
-                ? null
-                : frontendBaseUrl + "/portfolio/share/"
-                + portfolioEntity.getShareToken();
-        return SharePortfolioResponse.builder()
-                .portfolioId(portfolioId)
-                .isPublic(request.isPublic())
-                .shareToken(portfolioEntity.getShareToken())
-                .shareUrl(shareUrl)
-                .build();
+        return portfolio;
     }
+
+    private String activeToken(PortfolioEntity portfolio) {
+        String token = portfolio.getShareToken();
+        return portfolio.isPublic() && token != null && !token.isBlank() ? token : null;
+    }
+
+    private SharePortfolioResponse shareState(Long id, String token) {
+        String url = token == null ? null : frontendBaseUrl.replaceAll("/+$", "") + "/portfolio/share/" + token;
+        return SharePortfolioResponse.builder().portfolioId(id).isPublic(token != null)
+                .shareToken(token).shareUrl(url).build();
+    }
+
+    @Transactional(readOnly = true)
+    public SharePortfolioResponse getShareState(String email, Long portfolioId) {
+        return shareState(portfolioId, activeToken(ownedPortfolio(email, portfolioId)));
+    }
+
+    @Transactional
+    public SharePortfolioResponse sharePortfolio(String email, Long portfolioId, SharePortfolioRequest request) {
+        var portfolio = ownedPortfolio(email, portfolioId);
+        String current = activeToken(portfolio);
+        String expected = request.getExpectedShareToken();
+        if (request.getIsPublic() == null ||
+                (request.isRegenerate() && (!request.getIsPublic() || expected == null || expected.isBlank()))) {
+            throw new BusinessException(ErrorCode.INVALID_SHARE_REQUEST);
+        }
+        if (expected != null && !expected.equals(Objects.toString(current, ""))) {
+            throw new BusinessException(ErrorCode.SHARE_LINK_CHANGED);
+        }
+
+        boolean active = request.getIsPublic();
+        String next = active ? current : null;
+        if (active && (next == null || request.isRegenerate())) {
+            next = "pf_" + UUID.randomUUID().toString().replace("-", "");
+        }
+        if (active != portfolio.isPublic() || !Objects.equals(next, portfolio.getShareToken())) {
+            int changed = portfolioRepository.changeShare(
+                    portfolioId, portfolio.isPublic(), portfolio.getShareToken(), active, next);
+            if (changed != 1) throw new BusinessException(ErrorCode.SHARE_LINK_CHANGED);
+        }
+        return shareState(portfolioId, next);
+    }
+
     @Transactional(readOnly = true)
     public SharedPortfolioResponse getSharePortfolio(String shareToken) {
         PortfolioEntity portfolioEntity = portfolioRepository.findByShareToken(shareToken)
-                .filter(PortfolioEntity::isPublic)
+                .filter(portfolio -> shareToken.equals(activeToken(portfolio)))
                 .orElseThrow(() -> new BusinessException(ErrorCode.PORTFOLIO_NOT_FOUND));
         try {
             List<String> techStack =

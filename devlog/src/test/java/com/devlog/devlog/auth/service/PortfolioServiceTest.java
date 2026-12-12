@@ -124,7 +124,7 @@ public class PortfolioServiceTest {
         @DisplayName("포트폴리오 공유 여부 변경 테스트")
         class SharePortfolioTest {
                 @Test
-                @DisplayName("성공: 포트폴리오를 공개(public)로 설정하면 8자리 코드값의 shareToken이 정상 생성된다.")
+                @DisplayName("성공: 포트폴리오를 공개(public)로 설정하면 새 공유 링크를 발급한다.")
                 void sharePortfolio_Success_ToPublic() {
                         String userEmail = "test@test.com";
                         UserEntity user = UserEntity.builder().email(userEmail).build();
@@ -140,17 +140,18 @@ public class PortfolioServiceTest {
                         ReflectionTestUtils.setField(portfolio, "id", 10L);
 
                         SharePortfolioRequest request = SharePortfolioRequest.builder().isPublic(true).build();
-
-                        when(userRepository.findByEmail(userEmail)).thenReturn(Optional.of(user));
+                        ReflectionTestUtils.setField(portfolioService, "frontendBaseUrl", "https://example.test/");
                         when(portfolioRepository.findById(10L)).thenReturn(Optional.of(portfolio));
+                        when(portfolioRepository.changeShare(eq(10L), eq(false), isNull(), eq(true), anyString()))
+                                        .thenReturn(1);
 
                         SharePortfolioResponse response = portfolioService.sharePortfolio(userEmail, 10L, request);
 
                         assertThat(response.isPublic()).isTrue();
-                        assertThat(response.getShareToken()).isNotNull();
-                        assertThat(response.getShareUrl()).contains(response.getShareToken());
+                        assertThat(response.getShareToken()).matches("pf_[a-f0-9]{32}");
+                        assertThat(response.getShareUrl()).isEqualTo("https://example.test/portfolio/share/" + response.getShareToken());
 
-                        verify(portfolioRepository, times(1)).save(portfolio);
+                        verify(portfolioRepository).changeShare(10L, false, null, true, response.getShareToken());
                 }
         }
 

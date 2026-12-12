@@ -131,6 +131,14 @@ public class PortfolioController {
                                 .contentType(MediaType.APPLICATION_PDF).body(pdf.getPdfBytes());
         }
 
+        @GetMapping("/portfolios/{portfolioId}/share")
+        public ResponseEntity<ApiResponse<SharePortfolioResponse>> getShareState(
+                        Authentication authentication, @PathVariable Long portfolioId) {
+                var state = portfolioService.getShareState(authentication.getName(), portfolioId);
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                        .body(ApiResponse.success("공유 링크 상태 조회", state));
+        }
+
         @PostMapping("/portfolios/{portfolioId}/share")
         public ResponseEntity<ApiResponse<SharePortfolioResponse>> sharePortfolio(
                         Authentication authentication,
@@ -138,7 +146,8 @@ public class PortfolioController {
                         @RequestBody SharePortfolioRequest request) {
                 SharePortfolioResponse res = portfolioService.sharePortfolio(authentication.getName(), portfolioId,
                                 request);
-                return ResponseEntity.ok(ApiResponse.success("공유 링크 생성 성공", res));
+                return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                                .body(ApiResponse.success("공유 링크 설정 완료", res));
         }
 
         @GetMapping("/portfolios/{portfolioId}/versions")

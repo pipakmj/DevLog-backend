@@ -3,6 +3,7 @@ package com.devlog.devlog.auth.entity;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.annotations.UpdateTimestamp;
@@ -10,6 +11,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.time.LocalDateTime;
 
 @Entity
+// An edit concurrent with revocation must never write back stale sharing flags.
+@DynamicUpdate
 @Table(name = "portfolios")
 @Getter
 @Setter
